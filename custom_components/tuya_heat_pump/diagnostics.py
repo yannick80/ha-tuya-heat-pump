@@ -19,6 +19,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatPum
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
         "connected": coordinator.connected,
         "last_error": coordinator.client.last_error,
+        "reconnects": coordinator.client.reconnects,
         "dps": coordinator.dps,
         "values": coordinator.values,
         "energy": coordinator.energy.to_dict(),

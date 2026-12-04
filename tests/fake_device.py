@@ -26,11 +26,22 @@ def device_frame(seq: int, cmd: int, payload: bytes, key: bytes, header34: bool 
     return head + data + mac + P.SUFFIX
 
 
+def raw_frame(seq: int, cmd: int, data: bytes, key: bytes) -> bytes:
+    """Frame with a valid HMAC around arbitrary (not encrypted) data."""
+    head = P.PREFIX + struct.pack(">III", seq, cmd, len(data) + 36)
+    mac = hmac.new(key, head + data, hashlib.sha256).digest()
+    return head + data + mac + P.SUFFIX
+
+
 class FakeHeatPump:
     def __init__(self, key: str = KEY) -> None:
         self.key = key.encode()
         self.controls: list[dict] = []
         self.connections = 0
+        #: Misbehaviour for the first n connections: "garbage" (a frame that
+        #: cannot be decrypted) or "silent" (heartbeats answered, no data pushes).
+        self.trouble: str | None = None
+        self.trouble_connections = 1
         self.heartbeats = 0
         self.server: asyncio.AbstractServer | None = None
         self.port = 0
@@ -81,6 +92,11 @@ class FakeHeatPump:
                 elif cmd == P.CMD_UPDATEDPS:
                     assert json.loads(plain)["dpId"] == [101, 102, 140]
                     writer.write(device_frame(seq, cmd, b"", session))
+                    if self.trouble and self.connections <= self.trouble_connections:
+                        if self.trouble == "garbage":
+                            writer.write(raw_frame(0, P.CMD_STATUS, b"\x00" * 4 + b"not encrypted!!!" + b"xyz!", session))
+                        await writer.drain()
+                        continue
                     # two pushes in one write: the client must not lose the second
                     push101 = json.dumps({"dps": {"101": DP101}, "t": 1}).encode()
                     push140 = json.dumps({"protocol": 4, "t": 1, "data": {"dps": {"140": DP140}}}).encode()

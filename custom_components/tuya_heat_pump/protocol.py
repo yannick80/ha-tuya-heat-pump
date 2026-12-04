@@ -59,6 +59,9 @@ NO_HEADER_CMDS = frozenset(
 
 HEARTBEAT_INTERVAL = 10.0
 READ_TIMEOUT = 3 * HEARTBEAT_INTERVAL
+#: The heat pump pushes DP 101/140 every few seconds. If only heartbeats come
+#: back for this long, the session is considered stuck and reconnected.
+STALE_TIMEOUT = 180.0
 CONNECT_TIMEOUT = 10.0
 BACKOFF_MIN = 5.0
 BACKOFF_MAX = 300.0
@@ -125,6 +128,8 @@ def decode_frame(header: bytes, body: bytes, key: bytes) -> Tuple[int, int, byte
         raise TuyaError("HMAC mismatch")
     if len(data) % 16 == 4:  # frames from the device start with a 4-byte return code
         data = data[4:]
+    if len(data) % 16:
+        raise TuyaError(f"payload of {len(data)} bytes is not AES blocks")
     plain = unpad(_ecb(key, data, True)) if data else b""
     if plain.startswith(b"3.4"):
         plain = plain[len(HEADER_34):]
@@ -244,6 +249,9 @@ class TuyaHeatPumpClient:
         self._connected = asyncio.Event()
         self._task: Optional[asyncio.Task] = None
         self.last_error: Optional[str] = None
+        #: Sessions that had to be opened again after a lost one.
+        self.reconnects = 0
+        self._sessions = 0
 
     @property
     def connected(self) -> bool:
@@ -311,44 +319,67 @@ class TuyaHeatPumpClient:
                 pass
 
     async def _run(self) -> None:
+        """Keep a session open forever; nothing but cancellation ends this loop."""
         backoff = BACKOFF_MIN
         while True:
+            had_session = False
             try:
-                await self._session_loop()
-                backoff = BACKOFF_MIN
+                had_session = await self._session_loop()
             except asyncio.CancelledError:
                 raise
             except TuyaAuthError as err:
                 self.last_error = str(err)
                 _LOGGER.error("Heat pump at %s rejected the local key: %s", self.host, err)
                 backoff = BACKOFF_MAX
-            except (OSError, ConnectionError, asyncio.IncompleteReadError, asyncio.TimeoutError, TuyaError) as err:
+            except Exception as err:  # noqa: BLE001 – any failure means: reconnect
                 self.last_error = f"{type(err).__name__}: {err}"
-                _LOGGER.debug("Connection to heat pump at %s lost: %s", self.host, self.last_error)
+                if self.connected:
+                    _LOGGER.warning("Connection to heat pump at %s lost (%s), reconnecting", self.host, self.last_error)
+                else:
+                    _LOGGER.debug("Heat pump at %s not reachable: %s", self.host, self.last_error)
+                had_session = had_session or self.connected
             finally:
                 await self._close()
+            if had_session:
+                backoff = BACKOFF_MIN
             await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, BACKOFF_MAX)
+            if not had_session:
+                backoff = min(backoff * 2, BACKOFF_MAX)
 
-    async def _session_loop(self) -> None:
+    async def _session_loop(self) -> bool:
         reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self.host, self.port), CONNECT_TIMEOUT
         )
         self._writer = writer
         self._session = await negotiate_session_key(reader, writer, self._key)
         self._seq = 2
+        self._sessions += 1
+        if self._sessions > 1:
+            self.reconnects += 1
+            _LOGGER.info("Reconnected to heat pump at %s (after: %s)", self.host, self.last_error)
         self.last_error = None
         self._set_connected(True)
         await self._send(CMD_DP_QUERY_NEW, b"{}")
         if self._push_dps:
             await self._send(CMD_UPDATEDPS, json.dumps({"dpId": self._push_dps}).encode())
         heartbeat = asyncio.ensure_future(self._heartbeat())
+        loop = asyncio.get_running_loop()
+        last_data = loop.time()
         try:
             while True:
+                if heartbeat.done():
+                    heartbeat.result()  # re-raises why sending failed
+                    raise TuyaError("heartbeat stopped")
                 _, cmd, plain = await _read_frame(reader, self._session, READ_TIMEOUT)
                 dps = extract_dps(plain)
                 if dps:
-                    self._on_dps(dps)
+                    last_data = loop.time()
+                    try:
+                        self._on_dps(dps)
+                    except Exception:  # noqa: BLE001 – a consumer bug must not stop the connection
+                        _LOGGER.exception("Error while handling data from the heat pump")
+                elif loop.time() - last_data > STALE_TIMEOUT:
+                    raise TuyaError(f"no data from the heat pump for {STALE_TIMEOUT:.0f} s")
         finally:
             heartbeat.cancel()
 

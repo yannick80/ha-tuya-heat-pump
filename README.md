@@ -115,6 +115,8 @@ Monthly and yearly values (and the seasonal COP) come from the same statistics; 
 
 **Only protocol 3.4 is supported.** That is what this heat pump uses. Other Tuya devices: see [tuya-local](https://github.com/make-all/tuya-local).
 
+**Values stop after some hours?** The integration reconnects on its own after any lost connection and when no values arrived for 3 minutes (from 0.1.1 on). The log shows `Connection to heat pump … lost (…), reconnecting`; the diagnostics count the reconnects.
+
 **Diagnostics:** on the device page → ⋮ → *Download diagnostics* (local key and device ID removed).
 
 <!-- ha-marketplace:exclude-start -->
