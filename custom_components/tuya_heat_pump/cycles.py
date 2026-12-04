@@ -16,12 +16,13 @@ running is not counted as a new start.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 MIN_OFF_SECONDS = 60.0
 MAX_GAP_SECONDS = 300.0
+SHORT_RUN_SECONDS = 600.0  # default: cycles under 10 minutes are short
 
 
 @dataclass
@@ -32,13 +33,18 @@ class CycleCounter:
     runtime_today: float = 0.0  # seconds
     cycles_today: int = 0  # cycles that ended today
     cycle_seconds_today: float = 0.0  # their summed length
+    short_cycles_today: int = 0  # cycles shorter than short_run_seconds
+    shortest_pause_today: Optional[float] = None  # seconds between a stop and the next start
     day: Optional[str] = None
+    short_run_seconds: float = SHORT_RUN_SECONDS
     # live state, not persisted
     running: bool = False  # inside a cycle (including a short dip)
     off_since: Optional[datetime] = None  # frequency 0 since, while still inside the cycle
     cycle_start: Optional[datetime] = None  # None: start not seen (running at startup)
     last_seen: Optional[datetime] = None
     gap: bool = False
+    last_stop: Optional[datetime] = None  # end of the last finished cycle (None after a gap)
+    recent_starts: List[datetime] = field(default_factory=list)
 
     def roll_day(self, now: datetime) -> bool:
         today = now.date().isoformat()
@@ -49,6 +55,8 @@ class CycleCounter:
         self.runtime_today = 0.0
         self.cycles_today = 0
         self.cycle_seconds_today = 0.0
+        self.short_cycles_today = 0
+        self.shortest_pause_today = None
         return True
 
     def update(self, now: datetime, frequency: float) -> None:
@@ -57,6 +65,8 @@ class CycleCounter:
         seconds = 0.0 if first else (now - self.last_seen).total_seconds()
         gap = first or self.gap or not 0 <= seconds <= MAX_GAP_SECONDS
         self.gap = False
+        if gap:
+            self.last_stop = None  # a pause across a gap is unknown
         self.roll_day(now)
 
         if first:
@@ -90,12 +100,30 @@ class CycleCounter:
         self.starts_today += 1
         self.running = True
         self.cycle_start = now
+        if self.last_stop is not None:
+            pause = (now - self.last_stop).total_seconds()
+            if self.shortest_pause_today is None or pause < self.shortest_pause_today:
+                self.shortest_pause_today = pause
+        self.recent_starts = [t for t in self.recent_starts if (now - t).total_seconds() < 3600] + [now]
 
     def _finish(self, end: datetime) -> None:
         if self.cycle_start is not None and end > self.cycle_start:
+            length = (end - self.cycle_start).total_seconds()
             self.cycles_today += 1
-            self.cycle_seconds_today += (end - self.cycle_start).total_seconds()
+            self.cycle_seconds_today += length
+            if length < self.short_run_seconds:
+                self.short_cycles_today += 1
         self.cycle_start = None
+        self.last_stop = end
+
+    def starts_last_hour(self, now: datetime) -> int:
+        return sum(1 for t in self.recent_starts if 0 <= (now - t).total_seconds() < 3600)
+
+    def suspicious(self, now: datetime, starts_per_hour: float) -> bool:
+        """Cycling? More starts in the last hour than allowed, or most of today's cycles short."""
+        if self.starts_last_hour(now) > starts_per_hour:
+            return True
+        return self.cycles_today >= 4 and self.short_cycles_today * 2 > self.cycles_today
 
     @property
     def mean_cycle_minutes_today(self) -> Optional[float]:
@@ -111,6 +139,8 @@ class CycleCounter:
             "runtime_today": self.runtime_today,
             "cycles_today": self.cycles_today,
             "cycle_seconds_today": self.cycle_seconds_today,
+            "short_cycles_today": self.short_cycles_today,
+            "shortest_pause_today": self.shortest_pause_today,
             "day": self.day,
         }
 
@@ -120,11 +150,14 @@ class CycleCounter:
         if not data:
             return c
         for name, kind in (("starts_total", int), ("runtime_total", float), ("starts_today", int),
-                           ("runtime_today", float), ("cycles_today", int), ("cycle_seconds_today", float)):
+                           ("runtime_today", float), ("cycles_today", int), ("cycle_seconds_today", float),
+                           ("short_cycles_today", int)):
             try:
                 setattr(c, name, kind(data.get(name, 0)))
             except (TypeError, ValueError):
                 pass
+        pause = data.get("shortest_pause_today")
+        c.shortest_pause_today = float(pause) if isinstance(pause, (int, float)) else None
         day = data.get("day")
         c.day = day if isinstance(day, str) else None
         return c

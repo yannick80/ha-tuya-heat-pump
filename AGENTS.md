@@ -5,14 +5,17 @@
 ```text
 custom_components/tuya_heat_pump/
   __init__.py       setup/unload, platforms
-  config_flow.py    options: electricity price; menu: Tuya cloud project (key fetched, not stored) or manual; IP by
+  config_flow.py    options: price (fixed or sensor), cycling thresholds, setpoint limits; reauth; menu: Tuya cloud project (key fetched, not stored) or manual; IP by
                     broadcast or entered; connection test; reconfigure (IP / key)
-  coordinator.py    owns the LAN client, merges pushed DPs, feeds the energy and cycle
+  coordinator.py    COP gating, events, repairs (offline > 30 min, implausible), reauth trigger; owns the LAN client, merges pushed DPs, feeds the energy and cycle
                     counters, stores both (Store {energy, cycles}, 60 s delay; reads the
                     energy-only store of 0.1.x), midnight roll-over
   entity.py         base entity (device info, available = connected)
   sensor.py         measured values, energy totals/today, COP today/total
-  switch.py select.py number.py binary_sensor.py   control and fault indicator
+  switch.py select.py number.py binary_sensor.py   control, fault, compressor, cycling, hot water run, defrost
+  water_heater.py climate.py  native entities (one work mode for both: heating off keeps hot water)
+  event.py          hot water charge / defrost finished (coordinator.async_add_event_listener)
+  button.py         reconnect
   diagnostics.py    redacted dump
   protocol.py       pure: Tuya 3.4 framing, session key, probe(), persistent client
   decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels, is_dhw_run
@@ -46,9 +49,11 @@ blueprints/automation/tuya_heat_pump/  PV hot water boost, fault, offline, start
 - **DP 101/102/140 come only as pushes** after `UPDATEDPS`; a DP query does not include them.
 - **The client loop never ends on its own:** every error except cancellation leads to a reconnect (auth errors with the long backoff). Errors in the `on_dps` callback are logged, not raised. A session with heartbeats but no data for `STALE_TIMEOUT` is reconnected. Each such case has a fake-device test (`trouble` modes).
 - **A wrong local key = connection reset during the key exchange** (the device accepts several correct connections at once), mapped to `TuyaAuthError` / `invalid_local_key`.
+- **Never switch the heat pump off as a side effect:** climate OFF with hot water active → work mode "wth"; water heater OFF only when heating/cooling remains.
+- **The COP is gated** (compressor on ≥ 2 min, not defrosting, heat ≥ 0.3 kW); a gated sensor is *unknown*, not unavailable (`unknown_when_none`).
 - **Estimates are labelled as such** (hot water run, defrost) in README and docstrings; the hot water rule must match the dashboard card's.
 - **Blueprints** are validated in `test_integration.py` (HA schema, every `!input` declared and used, `source_url` matches the file).
-- Translations: `strings.json` == `translations/en.json`; `de.json` has the same keys. Only the `{version}` placeholder is used.
+- Translations: `strings.json` == `translations/en.json`; `de.json` has the same keys. Placeholders: `{version}`, and in issues `{host}`, `{minutes}`, `{error}`, `{values}`.
 
 ## Tests
 

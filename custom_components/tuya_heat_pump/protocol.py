@@ -235,12 +235,14 @@ class TuyaHeatPumpClient:
         *,
         port: int = PORT,
         push_dps: Iterable[int] = (),
+        on_auth_error: Optional[Callable[[], None]] = None,
     ) -> None:
         self.host = host
         self.port = port
         self._key = _key_bytes(local_key)
         self._on_dps = on_dps
         self._on_connection = on_connection
+        self._on_auth_error = on_auth_error
         self._push_dps = list(push_dps)
         self._session: Optional[bytes] = None
         self._writer: Optional[asyncio.StreamWriter] = None
@@ -252,6 +254,10 @@ class TuyaHeatPumpClient:
         #: Sessions that had to be opened again after a lost one.
         self.reconnects = 0
         self._sessions = 0
+        #: The last attempt failed because of the local key.
+        self.auth_failed = False
+        self.connected_since: Optional[float] = None  # time.time() of the current session
+        self._wake = asyncio.Event()
 
     @property
     def connected(self) -> bool:
@@ -277,6 +283,21 @@ class TuyaHeatPumpClient:
         except asyncio.TimeoutError:
             return False
         return True
+
+    async def reconnect(self) -> None:
+        """Drop the current session (if any) and connect again right away."""
+        self._wake.set()
+        writer = self._writer
+        if writer is not None:
+            writer.close()
+
+    async def _sleep(self, seconds: float) -> None:
+        """Wait before the next attempt; reconnect() cuts the wait short."""
+        try:
+            await asyncio.wait_for(self._wake.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+        self._wake.clear()
 
     async def set_dps(self, dps: Dict[Any, Any]) -> None:
         """Change DPs (CONTROL_NEW). The device confirms with a status push."""
@@ -310,6 +331,7 @@ class TuyaHeatPumpClient:
 
     async def _close(self) -> None:
         writer, self._writer, self._session = self._writer, None, None
+        self.connected_since = None
         self._set_connected(False)
         if writer is not None:
             writer.close()
@@ -329,8 +351,16 @@ class TuyaHeatPumpClient:
                 raise
             except TuyaAuthError as err:
                 self.last_error = str(err)
-                _LOGGER.error("Heat pump at %s rejected the local key: %s", self.host, err)
+                log = _LOGGER.debug if self.auth_failed else _LOGGER.error
+                log("Heat pump at %s rejected the local key: %s", self.host, err)
                 backoff = BACKOFF_MAX
+                if not self.auth_failed and self._on_auth_error is not None:
+                    self.auth_failed = True
+                    try:
+                        self._on_auth_error()
+                    except Exception:  # noqa: BLE001
+                        _LOGGER.exception("Error in the auth error callback")
+                self.auth_failed = True
             except Exception as err:  # noqa: BLE001 – any failure means: reconnect
                 self.last_error = f"{type(err).__name__}: {err}"
                 if self.connected:
@@ -342,7 +372,7 @@ class TuyaHeatPumpClient:
                 await self._close()
             if had_session:
                 backoff = BACKOFF_MIN
-            await asyncio.sleep(backoff)
+            await self._sleep(backoff)
             if not had_session:
                 backoff = min(backoff * 2, BACKOFF_MAX)
 
@@ -358,6 +388,8 @@ class TuyaHeatPumpClient:
             self.reconnects += 1
             _LOGGER.info("Reconnected to heat pump at %s (after: %s)", self.host, self.last_error)
         self.last_error = None
+        self.auth_failed = False
+        self.connected_since = time.time()
         self._set_connected(True)
         await self._send(CMD_DP_QUERY_NEW, b"{}")
         if self._push_dps:
