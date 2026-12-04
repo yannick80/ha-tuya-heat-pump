@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-04
+
 - **Reauthentication:** when the heat pump rejects the local key, Home Assistant asks for the new one (or fetches it with the cloud project) instead of only logging an error.
 - **Repairs:** a note when the heat pump is offline for more than 30 minutes or reports implausible temperatures.
 - **COP only while running steadily:** unknown while the compressor is off, starting (2 min), defrosting or at very low output, with the reason as attribute.
