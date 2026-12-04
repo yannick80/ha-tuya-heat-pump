@@ -1,0 +1,55 @@
+blueprint:
+  name: Heat pump – notify when offline
+  description: Sends a notification when the heat pump has not been reachable for a while, and when it is back.
+  domain: automation
+  source_url: https://github.com/yannick80/ha-tuya-heat-pump/blob/main/blueprints/automation/tuya_heat_pump/offline_notification.yaml
+  input:
+    sensor:
+      name: A sensor of the heat pump (e.g. power consumption)
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: tuya_heat_pump
+    minutes:
+      name: Offline for at least
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+    notify_device:
+      name: Device to notify (Home Assistant app)
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input sensor
+    to: unavailable
+    for:
+      minutes: !input minutes
+    id: offline
+
+actions:
+  - device_id: !input notify_device
+    domain: mobile_app
+    type: notify
+    title: Wärmepumpe
+    message: Die Wärmepumpe ist seit {{ trigger.for.total_seconds() // 60 | int }} Minuten nicht erreichbar.
+  - wait_for_trigger:
+      - trigger: template
+        value_template: "{{ not is_state(trigger.entity_id, 'unavailable') }}"
+    timeout:
+      hours: 24
+    continue_on_timeout: false
+  - device_id: !input notify_device
+    domain: mobile_app
+    type: notify
+    title: Wärmepumpe
+    message: Die Wärmepumpe ist wieder erreichbar.

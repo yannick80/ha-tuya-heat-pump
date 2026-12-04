@@ -184,6 +184,39 @@
       },
       "mean_cycle_today": {
         "name": "Average cycle length today"
+      },
+      "electric_energy_heating": {
+        "name": "Electric energy heating"
+      },
+      "heat_energy_heating": {
+        "name": "Heat energy heating"
+      },
+      "electric_energy_dhw": {
+        "name": "Electric energy hot water"
+      },
+      "heat_energy_dhw": {
+        "name": "Heat energy hot water"
+      },
+      "cop_heating_total": {
+        "name": "COP heating since setup"
+      },
+      "cop_dhw_total": {
+        "name": "COP hot water since setup"
+      },
+      "energy_cost": {
+        "name": "Electricity cost"
+      },
+      "energy_cost_today": {
+        "name": "Electricity cost today"
+      },
+      "defrosts": {
+        "name": "Defrosts"
+      },
+      "defrosts_today": {
+        "name": "Defrosts today"
+      },
+      "defrost_time_today": {
+        "name": "Defrost time today"
       }
     },
     "select": {
@@ -224,6 +257,23 @@
           "error_codes": {
             "name": "Error codes"
           }
+        }
+      },
+      "dhw_run": {
+        "name": "Hot water run"
+      },
+      "defrosting": {
+        "name": "Defrosting"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Electricity price",
+        "description": "Price per kWh for the cost sensors, e.g. your heat pump tariff. Leave empty for no cost sensors.",
+        "data": {
+          "price": "Electricity price"
         }
       }
     }

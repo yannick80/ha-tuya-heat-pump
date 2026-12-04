@@ -17,10 +17,14 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -36,6 +40,7 @@ from .const import (
     CONF_ACCESS_SECRET,
     CONF_DEVICE_ID,
     CONF_LOCAL_KEY,
+    CONF_PRICE,
     CONF_PROTOCOL,
     CONF_REGION,
     DOMAIN,
@@ -72,6 +77,11 @@ async def _check(host: str, local_key: str) -> str | None:
 
 class HeatPumpConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return HeatPumpOptionsFlow()
 
     def __init__(self) -> None:
         self._cloud: TuyaCloud | None = None
@@ -237,3 +247,30 @@ class HeatPumpConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
+
+
+class HeatPumpOptionsFlow(OptionsFlow):
+    """Electricity price for the cost sensors (empty = no costs)."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            price = user_input.get(CONF_PRICE)
+            if price is None:
+                options.pop(CONF_PRICE, None)
+            else:
+                options[CONF_PRICE] = float(price)
+            return self.async_create_entry(data=options)
+        current = self.config_entry.options.get(CONF_PRICE)
+        currency = self.hass.config.currency
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_PRICE, description={"suggested_value": current}): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=5, step=0.0001, mode=NumberSelectorMode.BOX,
+                        unit_of_measurement=f"{currency}/kWh",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

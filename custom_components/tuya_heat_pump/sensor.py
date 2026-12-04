@@ -43,6 +43,8 @@ class HeatPumpSensorDescription(SensorEntityDescription):
     value_fn: Callable[[HeatPumpCoordinator], StateType] | None = None
     #: Energy counters keep their last value while the device is offline.
     always_available: bool = False
+    #: Only created when an electricity price is set in the options.
+    needs_price: bool = False
 
 
 def _value(key: str, **kwargs) -> HeatPumpSensorDescription:
@@ -143,6 +145,104 @@ SENSORS: tuple[HeatPumpSensorDescription, ...] = (
         value_fn=lambda c: c.energy.cop_total,
         always_available=True,
     ),
+    # Hot water and heating apart (hot water runs are estimated)
+    HeatPumpSensorDescription(
+        key="electric_energy_heating",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        icon="mdi:radiator",
+        value_fn=lambda c: round(c.energy.electric_heating_total, 3),
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="heat_energy_heating",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        icon="mdi:radiator",
+        value_fn=lambda c: round(c.energy.heat_heating_total, 3),
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="electric_energy_dhw",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        icon="mdi:water-boiler",
+        value_fn=lambda c: round(c.energy.electric_dhw_total, 3),
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="heat_energy_dhw",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        icon="mdi:water-boiler",
+        value_fn=lambda c: round(c.energy.heat_dhw_total, 3),
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="cop_heating_total",
+        state_class=MEASUREMENT,
+        icon="mdi:radiator",
+        value_fn=lambda c: c.energy.cop_heating_total,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="cop_dhw_total",
+        state_class=MEASUREMENT,
+        icon="mdi:water-boiler",
+        value_fn=lambda c: c.energy.cop_dhw_total,
+        always_available=True,
+    ),
+    # Costs (with an electricity price in the options)
+    HeatPumpSensorDescription(
+        key="energy_cost",
+        device_class=SensorDeviceClass.MONETARY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        value_fn=lambda c: round(c.energy.cost_total, 4),
+        always_available=True,
+        needs_price=True,
+    ),
+    HeatPumpSensorDescription(
+        key="energy_cost_today",
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
+        value_fn=lambda c: round(c.energy.cost_today, 4),
+        always_available=True,
+        needs_price=True,
+    ),
+    # Defrosting (estimated)
+    HeatPumpSensorDescription(
+        key="defrosts",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:snowflake-melt",
+        value_fn=lambda c: c.defrost.defrosts_total,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="defrosts_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:snowflake-melt",
+        value_fn=lambda c: c.defrost.defrosts_today,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="defrost_time_today",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
+        icon="mdi:snowflake-melt",
+        value_fn=lambda c: round(c.defrost.seconds_today / 60, 1),
+        always_available=True,
+    ),
     # Compressor cycles: is the heat pump cycling?
     HeatPumpSensorDescription(
         key="compressor_starts",
@@ -219,7 +319,11 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(HeatPumpSensor(coordinator, description) for description in SENSORS)
+    async_add_entities(
+        HeatPumpSensor(coordinator, description)
+        for description in SENSORS
+        if not description.needs_price or coordinator.price is not None
+    )
 
 
 class HeatPumpSensor(HeatPumpEntity, SensorEntity):
@@ -228,6 +332,12 @@ class HeatPumpSensor(HeatPumpEntity, SensorEntity):
     def __init__(self, coordinator: HeatPumpCoordinator, description: HeatPumpSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        if self.entity_description.device_class == SensorDeviceClass.MONETARY:
+            return self.coordinator.hass.config.currency
+        return super().native_unit_of_measurement
 
     @property
     def native_value(self) -> StateType:
