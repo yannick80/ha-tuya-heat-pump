@@ -19,7 +19,12 @@ async def async_setup_entry(
     entry: HeatPumpConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([HeatPumpFault(entry.runtime_data, "fault")])
+    coordinator = entry.runtime_data
+    async_add_entities([
+        HeatPumpFault(coordinator, "fault"),
+        HeatPumpDhwRun(coordinator, "dhw_run"),
+        HeatPumpDefrosting(coordinator, "defrosting"),
+    ])
 
 
 class HeatPumpFault(HeatPumpEntity, BinarySensorEntity):
@@ -36,3 +41,25 @@ class HeatPumpFault(HeatPumpEntity, BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"error_codes": active_faults(self.coordinator.dps)}
+
+
+class HeatPumpDhwRun(HeatPumpEntity, BinarySensorEntity):
+    """On while the compressor heats the hot water tank (estimated)."""
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:water-boiler"
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.dhw_active
+
+
+class HeatPumpDefrosting(HeatPumpEntity, BinarySensorEntity):
+    """On while the evaporator is being defrosted (estimated)."""
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:snowflake-melt"
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.defrost.active

@@ -5,7 +5,7 @@
 ```text
 custom_components/tuya_heat_pump/
   __init__.py       setup/unload, platforms
-  config_flow.py    menu: Tuya cloud project (key fetched, not stored) or manual; IP by
+  config_flow.py    options: electricity price; menu: Tuya cloud project (key fetched, not stored) or manual; IP by
                     broadcast or entered; connection test; reconfigure (IP / key)
   coordinator.py    owns the LAN client, merges pushed DPs, feeds the energy and cycle
                     counters, stores both (Store {energy, cycles}, 60 s delay; reads the
@@ -15,9 +15,10 @@ custom_components/tuya_heat_pump/
   switch.py select.py number.py binary_sensor.py   control and fault indicator
   diagnostics.py    redacted dump
   protocol.py       pure: Tuya 3.4 framing, session key, probe(), persistent client
-  decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels
-  energy.py         pure: left Riemann integration, day roll-over, COP
+  decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels, is_dhw_run
+  energy.py         pure: left Riemann integration, hot water share, costs, day roll-over, COP
   cycles.py         pure: compressor starts, runtime, cycle length (min. off time, gaps)
+  defrost.py        pure: defrost estimate (compressor on, fan off, flow < return / no heat)
   discovery.py      pure: UDP broadcast listener (port 6666/6667)
   cloud.py          pure: Tuya OpenAPI signing, device list, local key
 tests/
@@ -28,21 +29,25 @@ tests/
   test_decode.py    all values vs. the app, negatives, broken data, faults, device clock
   test_energy.py    integration, gaps, midnight, COP threshold, persistence
   test_cycles.py    starts, short dips, startup while running, gaps, midnight, persistence
+  test_split_defrost.py  hot water estimate, split + costs, defrost detection
   test_cloud_discovery.py  signature vs. SDK formula, cloud client, broadcast decode, discover()
   test_translations.py     strings/en/de parity, every sensor key named
   test_integration.py      (Home Assistant) flows, entities, control, energy, offline, retry
 tools/live_check.py  run the pure modules against a real heat pump
+blueprints/automation/tuya_heat_pump/  PV hot water boost, fault, offline, starts notifications
 ```
 
 ## Rules
 
-- **Pure modules stay pure:** `protocol.py`, `decode.py`, `energy.py`, `cycles.py`, `discovery.py`, `cloud.py` import nothing from Home Assistant and stay Python 3.9 compatible (`from __future__ import annotations`, `typing` generics). They are tested locally with `python3 -m unittest discover -s tests -t .`.
+- **Pure modules stay pure:** `protocol.py`, `decode.py`, `energy.py`, `cycles.py`, `defrost.py`, `discovery.py`, `cloud.py` import nothing from Home Assistant and stay Python 3.9 compatible (`from __future__ import annotations`, `typing` generics). They are tested locally with `python3 -m unittest discover -s tests -t .`.
 - **Never write to the device in tests against real hardware** except `tools/live_check.py --write-same` (writes the cooling setpoint with its current value).
 - **No secrets or personal data in the repo:** no local keys, real device IDs, IP addresses of users, names. Test packets contain measured values only.
 - **Raw packet layout is from observation** (app status page vs. packets). A new field needs the app value it was matched with in `tests/packets.py`.
 - **DP 101/102/140 come only as pushes** after `UPDATEDPS`; a DP query does not include them.
 - **The client loop never ends on its own:** every error except cancellation leads to a reconnect (auth errors with the long backoff). Errors in the `on_dps` callback are logged, not raised. A session with heartbeats but no data for `STALE_TIMEOUT` is reconnected. Each such case has a fake-device test (`trouble` modes).
 - **A wrong local key = connection reset during the key exchange** (the device accepts several correct connections at once), mapped to `TuyaAuthError` / `invalid_local_key`.
+- **Estimates are labelled as such** (hot water run, defrost) in README and docstrings; the hot water rule must match the dashboard card's.
+- **Blueprints** are validated in `test_integration.py` (HA schema, every `!input` declared and used, `source_url` matches the file).
 - Translations: `strings.json` == `translations/en.json`; `de.json` has the same keys. Only the `{version}` placeholder is used.
 
 ## Tests

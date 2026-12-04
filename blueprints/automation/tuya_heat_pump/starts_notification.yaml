@@ -1,0 +1,42 @@
+blueprint:
+  name: Heat pump – notify on many compressor starts
+  description: >-
+    Sends a notification once a day when the compressor starts more often than
+    you think is normal – a sign that the heat pump cycles.
+  domain: automation
+  source_url: https://github.com/yannick80/ha-tuya-heat-pump/blob/main/blueprints/automation/tuya_heat_pump/starts_notification.yaml
+  input:
+    starts_today:
+      name: Compressor starts today
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: tuya_heat_pump
+    limit:
+      name: Notify above this many starts per day
+      default: 40
+      selector:
+        number:
+          min: 5
+          max: 200
+    notify_device:
+      name: Device to notify (Home Assistant app)
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input starts_today
+    above: !input limit
+
+actions:
+  - device_id: !input notify_device
+    domain: mobile_app
+    type: notify
+    title: Wärmepumpe
+    message: Der Kompressor ist heute schon {{ states(trigger.entity_id) }}-mal gestartet – taktet die Wärmepumpe?

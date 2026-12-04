@@ -81,8 +81,17 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `sensor.heat_pump_compressor_starts` / `_compressor_starts_today` | | compressor starts, total and today |
 | `sensor.heat_pump_compressor_runtime` | h | compressor runtime, total |
 | `sensor.heat_pump_average_cycle_length_today` | min | mean length of the cycles that ended today |
+| `sensor.heat_pump_electric_energy_heating` / `_heat_energy_heating` | kWh | heating only (total − hot water) |
+| `sensor.heat_pump_electric_energy_hot_water` / `_heat_energy_hot_water` | kWh | during hot water runs |
+| `sensor.heat_pump_cop_heating_since_setup` / `_cop_hot_water_since_setup` | | heat ÷ electricity per circuit |
+| `sensor.heat_pump_electricity_cost` / `_electricity_cost_today` | currency | only with a price in the options |
+| `sensor.heat_pump_defrosts` / `_defrosts_today`, `_defrost_time_today` | –, min | estimated defrosts |
+| `binary_sensor.heat_pump_hot_water_run` | | on while the tank is heated (estimated) |
+| `binary_sensor.heat_pump_defrosting` | | on while defrosting (estimated) |
 | `binary_sensor.heat_pump_fault` | | attribute `error_codes` |
 | diagnostics | | discharge/suction gas, evaporator, heat sink, low pressure and its saturation temperature, expansion valves, compressor current, DC bus voltage, fans, utility lock (EVU) and SG Ready signal |
+
+**How exact is the heat?** The heat output is calculated by the heat pump itself, it is not measured. Use the COP values for comparisons and trends; an exact figure (e.g. for a subsidy) needs a calibrated heat meter.
 
 **How exact is the energy?** The heat pump reports power every few seconds; the integration counts each value until the next one arrives. Gaps longer than 5 minutes (heat pump offline, Home Assistant restart) are left out instead of guessed. That is close to, but not the same as, a calibrated meter.
 
@@ -102,6 +111,27 @@ entities:
 ```
 
 Many starts per hour and short cycles (as a rough guide: more than about 3 starts an hour or cycles under 10 minutes) mean the heat pump cycles; what is normal for your model is in the manufacturer's manual. After a restart a running compressor is not counted as a new start, and gaps (heat pump offline) add no runtime.
+
+## Hot water and heating apart
+
+Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the flow is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
+
+## Electricity cost
+
+Integration entry → **Configure** → electricity price per kWh (e.g. your heat pump tariff). Then `sensor.heat_pump_electricity_cost` (total, with long-term statistics) and `…_electricity_cost_today` appear. A price change only applies from then on. Leave the field empty to remove the cost sensors.
+
+## Defrosting
+
+At outdoor temperatures around 0–7 °C the evaporator ices up and the heat pump defrosts it by reversing the circuit: the compressor runs, the outdoor fan stops and heat is taken from the heating water. The device reports no defrost flag, so it is **estimated**: compressor running, fan 1 stopped and flow colder than return (or no heat output) for at least 30 seconds. Many or long defrosts cost efficiency.
+
+## Automation blueprints
+
+| Blueprint | Import |
+|---|---|
+| Hot water boost with PV surplus – raises the hot water setpoint while enough power is fed into the grid, back when it is gone | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fyannick80%2Fha-tuya-heat-pump%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftuya_heat_pump%2Fpv_hot_water_boost.yaml) |
+| Notify on a fault (with error codes) and when it is cleared | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fyannick80%2Fha-tuya-heat-pump%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftuya_heat_pump%2Ffault_notification.yaml) |
+| Notify when the heat pump is offline for a while, and when it is back | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fyannick80%2Fha-tuya-heat-pump%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftuya_heat_pump%2Foffline_notification.yaml) |
+| Notify on many compressor starts per day | [Import](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fyannick80%2Fha-tuya-heat-pump%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ftuya_heat_pump%2Fstarts_notification.yaml) |
 
 ## Energy dashboard
 

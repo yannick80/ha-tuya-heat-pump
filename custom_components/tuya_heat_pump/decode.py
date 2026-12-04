@@ -135,3 +135,28 @@ def active_faults(dps: Dict[str, Any]) -> List[str]:
         if unknown:
             faults.append(f"DP{dp}:0x{bits:x}")
     return faults
+
+
+#: K the flow must be above the heating setpoint to count as a hot water run
+DHW_MARGIN = 4
+
+
+def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float]) -> bool:
+    """Is the compressor heating the hot water tank right now? (estimate)
+
+    The device does not say which circuit it serves. In a hot water mode a run
+    counts as hot water when the flow is at least the tank temperature − 2 K
+    and more than ``DHW_MARGIN`` above the heating setpoint; in the pure hot
+    water mode every run is one.
+    """
+    mode = dps.get(str(DP_WORK_MODE))
+    freq = values.get("compressor_frequency")
+    if not isinstance(mode, str) or not mode.startswith("wth") or not freq or freq <= 0:
+        return False
+    if mode == "wth":
+        return True
+    flow, tank = values.get("flow_temperature"), values.get("dhw_temperature")
+    setpoint = dps.get(str(DP_HEATING_SETPOINT))
+    if flow is None or tank is None or not isinstance(setpoint, (int, float)):
+        return False
+    return flow >= tank - 2 and flow > setpoint + DHW_MARGIN

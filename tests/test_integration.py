@@ -15,6 +15,7 @@ except ImportError as err:  # local run with `python3 -m unittest`: no Home Assi
     raise unittest.SkipTest("needs pytest-homeassistant-custom-component") from err
 
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntryState
+from pathlib import Path
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -25,6 +26,7 @@ from custom_components.tuya_heat_pump.const import (
     CONF_ACCESS_SECRET,
     CONF_DEVICE_ID,
     CONF_LOCAL_KEY,
+    CONF_PRICE,
     CONF_PROTOCOL,
     CONF_REGION,
     DOMAIN,
@@ -324,3 +326,113 @@ async def test_reconfigure(hass: HomeAssistant, no_setup) -> None:
     assert result["reason"] == "reconfigure_successful"
     assert entry.data[CONF_HOST] == "192.0.2.50"
     assert entry.data[CONF_LOCAL_KEY] == KEY
+
+
+
+# --------------------------------------------------------------------------- hot water split, costs, defrost
+
+
+def status(**changes: int) -> str:
+    words = list(DP101_WORDS)
+    index = {"flow": 1, "return": 0, "tank": 7, "freq": 13, "fan": 14}
+    for key, value in changes.items():
+        words[index[key]] = value
+    return pack(words)
+
+
+async def test_hot_water_share_and_costs(hass: HomeAssistant, client_class, freezer) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump",
+                            options={CONF_PRICE: 0.30})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))  # wth_heat, heating setpoint 36
+    client.push({"101": status(flow=52, tank=47)})  # hot water run
+    for _ in range(10):
+        client.push({"140": DP140})  # 1296 W, 4.3 kW
+        freezer.tick(36)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heat_pump_hot_water_run").state == "on"
+    dhw = float(hass.states.get("sensor.heat_pump_electric_energy_hot_water").state)
+    assert dhw == float(hass.states.get("sensor.heat_pump_electric_energy").state) > 0.1
+    assert float(hass.states.get("sensor.heat_pump_electric_energy_heating").state) == 0
+    cost = hass.states.get("sensor.heat_pump_electricity_cost")
+    assert abs(float(cost.state) - dhw * 0.30) < 0.001
+    assert cost.attributes["unit_of_measurement"] == hass.config.currency
+
+    client.push({"101": status(flow=38, tank=47)})  # back to heating
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heat_pump_hot_water_run").state == "off"
+
+
+async def test_no_cost_sensors_without_price(hass: HomeAssistant, client_class) -> None:
+    await setup_entry(hass)
+    assert hass.states.get("sensor.heat_pump_electricity_cost") is None
+    assert hass.states.get("sensor.heat_pump_electric_energy_hot_water") is not None
+
+
+async def test_defrost_detection(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    for changes, seconds in (({}, 60), ({"fan": 0, "flow": 33, "return": 36}, 120), ({}, 120)):
+        for _ in range(0, seconds, 10):
+            client.push({"101": status(**changes)})
+            freezer.tick(10)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_pump_defrosts_today").state == "1"
+    assert hass.states.get("binary_sensor.heat_pump_defrosting").state == "off"
+
+
+async def test_options_flow_sets_and_clears_the_price(hass: HomeAssistant, client_class) -> None:
+    entry = await setup_entry(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_PRICE: 0.28})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options == {CONF_PRICE: 0.28}
+    assert hass.states.get("sensor.heat_pump_electricity_cost") is not None
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert entry.options == {}
+
+
+# --------------------------------------------------------------------------- blueprints
+
+BLUEPRINTS = sorted((Path(__file__).resolve().parent.parent / "blueprints" / "automation" / "tuya_heat_pump").glob("*.yaml"))
+
+
+@pytest.mark.parametrize("path", BLUEPRINTS, ids=lambda p: p.name)
+def test_blueprint_is_valid(path: Path) -> None:
+    from homeassistant.components.blueprint import models, schemas
+    from homeassistant.util.yaml import Input, load_yaml
+
+    data = load_yaml(str(path))
+    try:
+        blueprint = models.Blueprint(data, expected_domain="automation", schema=schemas.BLUEPRINT_SCHEMA)
+    except TypeError:  # older signature without schema
+        blueprint = models.Blueprint(data, expected_domain="automation")
+    declared = set(blueprint.inputs)
+
+    def used(node):
+        if isinstance(node, Input):
+            yield node.name
+        elif isinstance(node, dict):
+            for v in node.values():
+                yield from used(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from used(v)
+
+    body = {k: v for k, v in data.items() if k != "blueprint"}
+    assert set(used(body)) <= declared, f"undeclared inputs in {path.name}"
+    assert declared <= set(used(body)), f"unused inputs in {path.name}"
+    assert data["blueprint"]["source_url"].endswith(path.name)
+
+
+def test_there_are_four_blueprints() -> None:
+    assert [p.name for p in BLUEPRINTS] == [
+        "fault_notification.yaml", "offline_notification.yaml", "pv_hot_water_boost.yaml", "starts_notification.yaml",
+    ]

@@ -4,6 +4,10 @@
 
 ## [0.2.0] – 2026-12-04
 
+- Hot water and heating apart: electricity and heat during hot water runs and for heating, COP per circuit since setup, and a "hot water run" binary sensor (estimated from flow, tank temperature and heating setpoint).
+- Electricity cost: set a price per kWh in the integration's options to get the cost in total and today.
+- Defrost detection (estimated): defrosts in total and today, defrost time today and a "defrosting" binary sensor.
+- Automation blueprints: hot water boost with PV surplus, notifications on a fault, when the heat pump is offline, and on many compressor starts.
 - New sensors to see whether the heat pump cycles: compressor starts (total and today), compressor runtime and the average cycle length today. Starts and runtime keep counting across restarts and are in the long-term statistics. A stop under one minute is no new start; a compressor already running at startup is not counted.
 
 ## [0.1.1] – 2026-12-04

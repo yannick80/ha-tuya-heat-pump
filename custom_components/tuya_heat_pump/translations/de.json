@@ -184,6 +184,39 @@
       },
       "mean_cycle_today": {
         "name": "Mittlere Zykluslänge heute"
+      },
+      "electric_energy_heating": {
+        "name": "Strom Heizung"
+      },
+      "heat_energy_heating": {
+        "name": "Wärme Heizung"
+      },
+      "electric_energy_dhw": {
+        "name": "Strom Warmwasser"
+      },
+      "heat_energy_dhw": {
+        "name": "Wärme Warmwasser"
+      },
+      "cop_heating_total": {
+        "name": "Arbeitszahl Heizung seit Einrichtung"
+      },
+      "cop_dhw_total": {
+        "name": "Arbeitszahl Warmwasser seit Einrichtung"
+      },
+      "energy_cost": {
+        "name": "Stromkosten"
+      },
+      "energy_cost_today": {
+        "name": "Stromkosten heute"
+      },
+      "defrosts": {
+        "name": "Abtauvorgänge"
+      },
+      "defrosts_today": {
+        "name": "Abtauvorgänge heute"
+      },
+      "defrost_time_today": {
+        "name": "Abtaudauer heute"
       }
     },
     "select": {
@@ -224,6 +257,23 @@
           "error_codes": {
             "name": "Fehlercodes"
           }
+        }
+      },
+      "dhw_run": {
+        "name": "Warmwasserbereitung"
+      },
+      "defrosting": {
+        "name": "Abtauung"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Strompreis",
+        "description": "Preis pro kWh für die Kosten-Sensoren, z. B. dein Wärmepumpentarif. Leer lassen, wenn keine Kosten berechnet werden sollen.",
+        "data": {
+          "price": "Strompreis"
         }
       }
     }

@@ -1,0 +1,104 @@
+blueprint:
+  name: Heat pump – hot water boost with PV surplus
+  description: >-
+    Raises the hot water setpoint while the PV system feeds enough power into the
+    grid, and sets it back when the surplus is gone. The tank stores the solar
+    power as heat, so less grid power is needed for hot water in the evening.
+  domain: automation
+  source_url: https://github.com/yannick80/ha-tuya-heat-pump/blob/main/blueprints/automation/tuya_heat_pump/pv_hot_water_boost.yaml
+  input:
+    surplus_sensor:
+      name: Surplus or grid power sensor (W)
+      description: Power fed into the grid. If your sensor shows export as negative values, turn on "Export is negative".
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    export_negative:
+      name: Export is negative
+      default: false
+      selector:
+        boolean: {}
+    threshold:
+      name: Surplus needed (W)
+      default: 1500
+      selector:
+        number:
+          min: 200
+          max: 10000
+          step: 100
+          unit_of_measurement: W
+    delay:
+      name: Surplus must last
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+    setpoint:
+      name: Hot water setpoint
+      selector:
+        entity:
+          filter:
+            - domain: number
+              integration: tuya_heat_pump
+    boost_temperature:
+      name: Setpoint with PV surplus
+      default: 55
+      selector:
+        number:
+          min: 40
+          max: 65
+          unit_of_measurement: °C
+    normal_temperature:
+      name: Normal setpoint
+      default: 50
+      selector:
+        number:
+          min: 35
+          max: 60
+          unit_of_measurement: °C
+
+mode: single
+
+trigger_variables:
+  sign: !input export_negative
+
+triggers:
+  - trigger: numeric_state
+    id: boost
+    entity_id: !input surplus_sensor
+    value_template: "{{ (state.state | float(0)) * (-1 if sign else 1) }}"
+    above: !input threshold
+    for:
+      minutes: !input delay
+  - trigger: numeric_state
+    id: normal
+    entity_id: !input surplus_sensor
+    value_template: "{{ (state.state | float(0)) * (-1 if sign else 1) }}"
+    below: 0
+    for:
+      minutes: !input delay
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: boost
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: !input setpoint
+            data:
+              value: !input boost_temperature
+      - conditions:
+          - condition: trigger
+            id: normal
+        sequence:
+          - action: number.set_value
+            target:
+              entity_id: !input setpoint
+            data:
+              value: !input normal_temperature

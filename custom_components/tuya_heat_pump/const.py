@@ -10,6 +10,7 @@ CONF_PROTOCOL = "protocol"
 CONF_ACCESS_ID = "access_id"
 CONF_ACCESS_SECRET = "access_secret"
 CONF_REGION = "region"
+CONF_PRICE = "price"
 
 PROTOCOL_VERSION = "3.4"
 STORAGE_VERSION = 1
