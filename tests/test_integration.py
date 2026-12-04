@@ -19,6 +19,7 @@ from pathlib import Path
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.tuya_heat_pump.cloud import CloudAuthError
 from custom_components.tuya_heat_pump.const import (
@@ -618,7 +619,7 @@ async def test_water_heater_and_climate(hass: HomeAssistant, client_class) -> No
     assert hass.states.get("climate.heat_pump_heating_circuit").state == "off"
     assert hass.states.get("water_heater.heat_pump_hot_water").state == "heat_pump"
     # hot water off is refused while it is the only mode
-    with pytest.raises(Exception):
+    with pytest.raises(HomeAssistantError):
         await hass.services.async_call("water_heater", "set_operation_mode",
                                        {"entity_id": "water_heater.heat_pump_hot_water", "operation_mode": "off"}, blocking=True)
     await hass.services.async_call("climate", "set_hvac_mode",
@@ -627,7 +628,7 @@ async def test_water_heater_and_climate(hass: HomeAssistant, client_class) -> No
     await hass.services.async_call("water_heater", "set_operation_mode",
                                    {"entity_id": "water_heater.heat_pump_hot_water", "operation_mode": "off"}, blocking=True)
     assert client.sent[-1] == {5: "heat"}
-    with pytest.raises(Exception):
+    with pytest.raises(HomeAssistantError):
         await hass.services.async_call("water_heater", "set_temperature",
                                        {"entity_id": "water_heater.heat_pump_hot_water", "temperature": 70}, blocking=True)
 
