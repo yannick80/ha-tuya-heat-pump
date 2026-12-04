@@ -31,7 +31,7 @@ from custom_components.tuya_heat_pump.const import (
 )
 from custom_components.tuya_heat_pump.protocol import TuyaAuthError
 
-from .packets import DP101, DP140, QUERY_DPS
+from .packets import DP101, DP101_WORDS, DP140, QUERY_DPS, pack
 
 DEVICE_ID = "bf0000000000000000test"
 KEY = "0123456789abcdef"
@@ -146,6 +146,40 @@ async def test_energy_is_integrated(hass: HomeAssistant, client_class, freezer) 
     assert float(hass.states.get("sensor.heat_pump_electric_energy").state) == 0.013
     assert float(hass.states.get("sensor.heat_pump_heat_energy").state) == 0.043
     assert float(hass.states.get("sensor.heat_pump_electric_energy_today").state) == 0.013
+
+
+def status_with_frequency(freq: int) -> str:
+    words = list(DP101_WORDS)
+    words[13] = freq
+    return pack(words)
+
+
+async def test_compressor_cycles(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    # off 1 min, on 10 min, off 2 min, on 5 min, off 2 min – a push every 10 s
+    for freq, seconds in ((0, 60), (30, 600), (0, 120), (45, 300), (0, 120)):
+        for _ in range(0, seconds, 10):
+            client.push({"101": status_with_frequency(freq)})
+            freezer.tick(10)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_pump_compressor_starts").state == "2"
+    assert hass.states.get("sensor.heat_pump_compressor_starts_today").state == "2"
+    assert float(hass.states.get("sensor.heat_pump_compressor_runtime").state) == 0.25
+    assert float(hass.states.get("sensor.heat_pump_average_cycle_length_today").state) == 7.5
+
+
+async def test_counters_of_version_0_1_are_kept(hass: HomeAssistant, client_class, hass_storage) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump")
+    entry.add_to_hass(hass)
+    hass_storage[f"{DOMAIN}.{entry.entry_id}"] = {
+        "version": 1, "key": f"{DOMAIN}.{entry.entry_id}",
+        "data": {"electric_total": 12.5, "heat_total": 40.0, "electric_today": 0, "heat_today": 0, "day": None},
+    }
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.heat_pump_electric_energy").state) == 12.5
+    assert hass.states.get("sensor.heat_pump_compressor_starts").state == "0"
 
 
 async def test_offline_and_unload(hass: HomeAssistant, client_class) -> None:

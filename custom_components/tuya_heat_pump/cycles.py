@@ -1,0 +1,130 @@
+"""Compressor starts, runtime and cycle length – to see whether the heat pump cycles.
+
+Pure module: no Home Assistant imports, Python 3.9 compatible.
+
+Fed with the compressor frequency of every push (DP 101, every few seconds):
+- a start is counted when the frequency goes from 0 to above 0;
+- a stop shorter than ``MIN_OFF_SECONDS`` does not end the cycle (one zero
+  between two running values is no new start);
+- runtime adds up the time between two samples while the compressor runs;
+- a cycle that ended (stop lasting ``MIN_OFF_SECONDS``) adds its length to
+  today's cycle statistics; it counts for the day it ends.
+After a gap (connection lost, restart, more than ``MAX_GAP_SECONDS`` between
+samples) no runtime is added for the gap, and a compressor that is already
+running is not counted as a new start.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+MIN_OFF_SECONDS = 60.0
+MAX_GAP_SECONDS = 300.0
+
+
+@dataclass
+class CycleCounter:
+    starts_total: int = 0
+    runtime_total: float = 0.0  # seconds
+    starts_today: int = 0
+    runtime_today: float = 0.0  # seconds
+    cycles_today: int = 0  # cycles that ended today
+    cycle_seconds_today: float = 0.0  # their summed length
+    day: Optional[str] = None
+    # live state, not persisted
+    running: bool = False  # inside a cycle (including a short dip)
+    off_since: Optional[datetime] = None  # frequency 0 since, while still inside the cycle
+    cycle_start: Optional[datetime] = None  # None: start not seen (running at startup)
+    last_seen: Optional[datetime] = None
+    gap: bool = False
+
+    def roll_day(self, now: datetime) -> bool:
+        today = now.date().isoformat()
+        if self.day == today:
+            return False
+        self.day = today
+        self.starts_today = 0
+        self.runtime_today = 0.0
+        self.cycles_today = 0
+        self.cycle_seconds_today = 0.0
+        return True
+
+    def update(self, now: datetime, frequency: float) -> None:
+        on = frequency > 0
+        first = self.last_seen is None
+        seconds = 0.0 if first else (now - self.last_seen).total_seconds()
+        gap = first or self.gap or not 0 <= seconds <= MAX_GAP_SECONDS
+        self.gap = False
+        self.roll_day(now)
+
+        if first:
+            # state at startup: running compressor is no start we have seen
+            self.running = on
+        elif self.running:
+            if not gap and self.off_since is None:
+                self.runtime_total += seconds
+                self.runtime_today += seconds
+            if self.off_since is None and not on:
+                # stopped; after a gap we only know it ran until the last sample
+                self.off_since = self.last_seen if gap else now
+            if self.off_since is not None and (now - self.off_since).total_seconds() >= MIN_OFF_SECONDS:
+                self._finish(self.off_since)
+                self.running = False
+                self.off_since = None
+                if on:
+                    self._start(now)
+            elif on:
+                self.off_since = None  # short dip: same cycle
+        elif on:
+            self._start(now)
+        self.last_seen = now
+
+    def mark_gap(self) -> None:
+        """Connection lost: the next sample starts a new interval."""
+        self.gap = True
+
+    def _start(self, now: datetime) -> None:
+        self.starts_total += 1
+        self.starts_today += 1
+        self.running = True
+        self.cycle_start = now
+
+    def _finish(self, end: datetime) -> None:
+        if self.cycle_start is not None and end > self.cycle_start:
+            self.cycles_today += 1
+            self.cycle_seconds_today += (end - self.cycle_start).total_seconds()
+        self.cycle_start = None
+
+    @property
+    def mean_cycle_minutes_today(self) -> Optional[float]:
+        if not self.cycles_today:
+            return None
+        return round(self.cycle_seconds_today / self.cycles_today / 60, 1)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "starts_total": self.starts_total,
+            "runtime_total": self.runtime_total,
+            "starts_today": self.starts_today,
+            "runtime_today": self.runtime_today,
+            "cycles_today": self.cycles_today,
+            "cycle_seconds_today": self.cycle_seconds_today,
+            "day": self.day,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Optional[Dict[str, Any]]) -> "CycleCounter":
+        c = cls()
+        if not data:
+            return c
+        for name, kind in (("starts_total", int), ("runtime_total", float), ("starts_today", int),
+                           ("runtime_today", float), ("cycles_today", int), ("cycle_seconds_today", float)):
+            try:
+                setattr(c, name, kind(data.get(name, 0)))
+            except (TypeError, ValueError):
+                pass
+        day = data.get("day")
+        c.day = day if isinstance(day, str) else None
+        return c

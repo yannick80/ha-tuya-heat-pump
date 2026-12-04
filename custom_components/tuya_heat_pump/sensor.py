@@ -21,6 +21,7 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfPressure,
     UnitOfTemperature,
+    UnitOfTime,
     UnitOfVolumeFlowRate,
 )
 from homeassistant.core import HomeAssistant
@@ -140,6 +141,41 @@ SENSORS: tuple[HeatPumpSensorDescription, ...] = (
         state_class=MEASUREMENT,
         icon="mdi:gauge",
         value_fn=lambda c: c.energy.cop_total,
+        always_available=True,
+    ),
+    # Compressor cycles: is the heat pump cycling?
+    HeatPumpSensorDescription(
+        key="compressor_starts",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:counter",
+        value_fn=lambda c: c.cycles.starts_total,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="compressor_starts_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:counter",
+        value_fn=lambda c: c.cycles.starts_today,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="compressor_runtime",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        suggested_display_precision=1,
+        icon="mdi:timer-outline",
+        value_fn=lambda c: round(c.cycles.runtime_total / 3600, 3),
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="mean_cycle_today",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=MEASUREMENT,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
+        icon="mdi:timer-sync-outline",
+        value_fn=lambda c: c.cycles.mean_cycle_minutes_today,
         always_available=True,
     ),
     # Technical values

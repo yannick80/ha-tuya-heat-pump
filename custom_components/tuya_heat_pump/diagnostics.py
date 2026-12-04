@@ -23,4 +23,5 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatPum
         "dps": coordinator.dps,
         "values": coordinator.values,
         "energy": coordinator.energy.to_dict(),
+        "cycles": coordinator.cycles.to_dict(),
     }

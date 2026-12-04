@@ -172,6 +172,18 @@
       },
       "sg_ready_signal": {
         "name": "SG-Ready-Signal"
+      },
+      "compressor_starts": {
+        "name": "Kompressorstarts"
+      },
+      "compressor_starts_today": {
+        "name": "Kompressorstarts heute"
+      },
+      "compressor_runtime": {
+        "name": "Kompressor-Laufzeit"
+      },
+      "mean_cycle_today": {
+        "name": "Mittlere Zykluslänge heute"
       }
     },
     "select": {

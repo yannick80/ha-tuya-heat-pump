@@ -7,8 +7,9 @@ custom_components/tuya_heat_pump/
   __init__.py       setup/unload, platforms
   config_flow.py    menu: Tuya cloud project (key fetched, not stored) or manual; IP by
                     broadcast or entered; connection test; reconfigure (IP / key)
-  coordinator.py    owns the LAN client, merges pushed DPs, feeds the energy counter,
-                    stores it (Store, 60 s delay), midnight roll-over
+  coordinator.py    owns the LAN client, merges pushed DPs, feeds the energy and cycle
+                    counters, stores both (Store {energy, cycles}, 60 s delay; reads the
+                    energy-only store of 0.1.x), midnight roll-over
   entity.py         base entity (device info, available = connected)
   sensor.py         measured values, energy totals/today, COP today/total
   switch.py select.py number.py binary_sensor.py   control and fault indicator
@@ -16,6 +17,7 @@ custom_components/tuya_heat_pump/
   protocol.py       pure: Tuya 3.4 framing, session key, probe(), persistent client
   decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels
   energy.py         pure: left Riemann integration, day roll-over, COP
+  cycles.py         pure: compressor starts, runtime, cycle length (min. off time, gaps)
   discovery.py      pure: UDP broadcast listener (port 6666/6667)
   cloud.py          pure: Tuya OpenAPI signing, device list, local key
 tests/
@@ -25,6 +27,7 @@ tests/
                     undecodable frame, silent device, failing callback
   test_decode.py    all values vs. the app, negatives, broken data, faults, device clock
   test_energy.py    integration, gaps, midnight, COP threshold, persistence
+  test_cycles.py    starts, short dips, startup while running, gaps, midnight, persistence
   test_cloud_discovery.py  signature vs. SDK formula, cloud client, broadcast decode, discover()
   test_translations.py     strings/en/de parity, every sensor key named
   test_integration.py      (Home Assistant) flows, entities, control, energy, offline, retry
@@ -33,7 +36,7 @@ tools/live_check.py  run the pure modules against a real heat pump
 
 ## Rules
 
-- **Pure modules stay pure:** `protocol.py`, `decode.py`, `energy.py`, `discovery.py`, `cloud.py` import nothing from Home Assistant and stay Python 3.9 compatible (`from __future__ import annotations`, `typing` generics). They are tested locally with `python3 -m unittest discover -s tests -t .`.
+- **Pure modules stay pure:** `protocol.py`, `decode.py`, `energy.py`, `cycles.py`, `discovery.py`, `cloud.py` import nothing from Home Assistant and stay Python 3.9 compatible (`from __future__ import annotations`, `typing` generics). They are tested locally with `python3 -m unittest discover -s tests -t .`.
 - **Never write to the device in tests against real hardware** except `tools/live_check.py --write-same` (writes the cooling setpoint with its current value).
 - **No secrets or personal data in the repo:** no local keys, real device IDs, IP addresses of users, names. Test packets contain measured values only.
 - **Raw packet layout is from observation** (app status page vs. packets). A new field needs the app value it was matched with in `tests/packets.py`.

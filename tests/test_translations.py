@@ -13,6 +13,7 @@ BASE = Path(__file__).resolve().parent.parent / "custom_components" / "tuya_heat
 EXTRA_SENSORS = {
     "temperature_spread", "electric_energy", "heat_energy",
     "electric_energy_today", "heat_energy_today", "cop_today", "cop_total",
+    "compressor_starts", "compressor_starts_today", "compressor_runtime", "mean_cycle_today",
 }
 
 
