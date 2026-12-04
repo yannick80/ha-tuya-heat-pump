@@ -1,0 +1,219 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wärmepumpe hinzufügen",
+        "description": "Wie soll der Local Key ermittelt werden?",
+        "menu_options": {
+          "cloud": "Über mein Tuya-Cloud-Projekt abrufen (empfohlen)",
+          "manual": "Geräte-ID und Local Key selbst eingeben"
+        }
+      },
+      "cloud": {
+        "title": "Tuya-Cloud-Projekt",
+        "description": "Access ID und Secret deines Projekts auf platform.tuya.com (Übersicht → Authorization Key), mit verknüpftem Smart-Life-Konto. Sie werden nur jetzt zum Auslesen des Local Keys benutzt und nicht gespeichert.",
+        "data": {
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Rechenzentrum"
+        }
+      },
+      "pick": {
+        "title": "Wärmepumpe auswählen",
+        "description": "Wärmepumpen stehen oben. Danach wird das Gerät im Heimnetz gesucht, das dauert ein paar Sekunden.",
+        "data": {
+          "device": "Gerät"
+        }
+      },
+      "manual": {
+        "title": "Manuell eingeben",
+        "description": "IP-Adresse leer lassen, um die Wärmepumpe automatisch im Heimnetz zu finden.",
+        "data": {
+          "device_id": "Geräte-ID",
+          "local_key": "Local Key",
+          "host": "IP-Adresse (optional)"
+        }
+      },
+      "host": {
+        "title": "IP-Adresse",
+        "description": "Die Wärmepumpe wurde im Heimnetz nicht gefunden. Bitte ihre IP-Adresse eintragen (siehe Router).",
+        "data": {
+          "host": "IP-Adresse"
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Neue IP-Adresse oder neuer Local Key, nachdem die Wärmepumpe in der App neu eingebunden wurde. Key leer lassen, um ihn zu behalten.",
+        "data": {
+          "host": "IP-Adresse",
+          "local_key": "Local Key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Access ID, Secret oder Rechenzentrum stimmen nicht.",
+      "cloud_error": "Die Tuya-Cloud hat nicht wie erwartet geantwortet. Ist das Smart-Life-Konto mit dem Projekt verknüpft?",
+      "no_devices": "Im verknüpften Smart-Life-Konto wurden keine Geräte gefunden.",
+      "invalid_local_key": "Der Local Key passt nicht (16 Zeichen, aus dem Cloud-Projekt).",
+      "cannot_connect": "Die Wärmepumpe antwortet unter dieser Adresse nicht."
+    },
+    "abort": {
+      "already_configured": "Diese Wärmepumpe ist schon eingerichtet; Adresse und Key wurden aktualisiert.",
+      "reconfigure_successful": "Verbindung aktualisiert.",
+      "unsupported_protocol": "Die Wärmepumpe nutzt Tuya-Protokoll {version}; unterstützt wird nur 3.4."
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "eu": "Mitteleuropa",
+        "eu_west": "Westeuropa",
+        "us": "Westamerika",
+        "us_east": "Ostamerika",
+        "cn": "China",
+        "in": "Indien"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "flow_temperature": {
+        "name": "Vorlauftemperatur"
+      },
+      "return_temperature": {
+        "name": "Rücklauftemperatur"
+      },
+      "outdoor_temperature": {
+        "name": "Außentemperatur"
+      },
+      "dhw_temperature": {
+        "name": "Warmwasserspeicher"
+      },
+      "temperature_spread": {
+        "name": "Spreizung"
+      },
+      "heating_power": {
+        "name": "Heizleistung"
+      },
+      "power_consumption": {
+        "name": "Stromverbrauch"
+      },
+      "cop": {
+        "name": "COP"
+      },
+      "compressor_frequency": {
+        "name": "Kompressorfrequenz"
+      },
+      "water_flow": {
+        "name": "Wasserdurchfluss"
+      },
+      "electric_energy": {
+        "name": "Stromenergie"
+      },
+      "heat_energy": {
+        "name": "Wärmeenergie"
+      },
+      "electric_energy_today": {
+        "name": "Strom heute"
+      },
+      "heat_energy_today": {
+        "name": "Wärme heute"
+      },
+      "cop_today": {
+        "name": "Arbeitszahl heute"
+      },
+      "cop_total": {
+        "name": "Arbeitszahl seit Einrichtung"
+      },
+      "discharge_temperature": {
+        "name": "Heißgastemperatur Vorlauf"
+      },
+      "suction_temperature": {
+        "name": "Heißgastemperatur Rücklauf"
+      },
+      "evaporator_temperature": {
+        "name": "Verdampfertemperatur"
+      },
+      "cooling_temperature": {
+        "name": "Temperatur Kühlung"
+      },
+      "heatsink_temperature": {
+        "name": "Kühlkörpertemperatur"
+      },
+      "low_pressure_temperature": {
+        "name": "Niederdruck-Umwandlungstemperatur"
+      },
+      "total_outlet_temperature": {
+        "name": "Gesamtaustrittstemperatur"
+      },
+      "main_eev_opening": {
+        "name": "Haupt-Expansionsventil"
+      },
+      "aux_eev_opening": {
+        "name": "Hilfs-Expansionsventil"
+      },
+      "compressor_current": {
+        "name": "Kompressor-Strom"
+      },
+      "dc_bus_voltage": {
+        "name": "DC-Bus-Spannung"
+      },
+      "fan_1_speed": {
+        "name": "Lüfter 1"
+      },
+      "fan_2_speed": {
+        "name": "Lüfter 2"
+      },
+      "low_pressure": {
+        "name": "Niederdruck"
+      },
+      "evu_signal": {
+        "name": "EVU-Signal"
+      },
+      "sg_ready_signal": {
+        "name": "SG-Ready-Signal"
+      }
+    },
+    "select": {
+      "work_mode": {
+        "name": "Betriebsart",
+        "state": {
+          "wth": "Warmwasser",
+          "heat": "Heizen",
+          "cool": "Kühlen",
+          "wth_heat": "Warmwasser + Heizen",
+          "wth_cool": "Warmwasser + Kühlen"
+        }
+      },
+      "performance_mode": {
+        "name": "Leistungsmodus",
+        "state": {
+          "smart": "Smart",
+          "strong": "Stark",
+          "mute": "Leise"
+        }
+      }
+    },
+    "number": {
+      "dhw_setpoint": {
+        "name": "Sollwert Warmwasser"
+      },
+      "heating_setpoint": {
+        "name": "Sollwert Heizen"
+      },
+      "cooling_setpoint": {
+        "name": "Sollwert Kühlen"
+      }
+    },
+    "binary_sensor": {
+      "fault": {
+        "name": "Störung",
+        "state_attributes": {
+          "error_codes": {
+            "name": "Fehlercodes"
+          }
+        }
+      }
+    }
+  }
+}

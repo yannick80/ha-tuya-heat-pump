@@ -1,0 +1,14 @@
+# Changelog
+
+## [Unreleased]
+
+## [0.1.0] – 2026-12-04
+
+First version.
+
+- Local connection to the heat pump (Tuya protocol 3.4) with push updates every few seconds and automatic reconnect.
+- Setup in the UI: local key via a Tuya cloud project (not stored) or manual; IP address found by broadcast; connection test; reconfigure for a new IP address or key.
+- Sensors for all values of the app's status page, technical values as diagnostics.
+- Electric and heat energy (total and today), COP today and since setup, temperature spread.
+- Control: on/off, operating mode, performance mode, setpoints for hot water, heating and cooling.
+- Fault indicator with error codes; diagnostics download with redacted key.

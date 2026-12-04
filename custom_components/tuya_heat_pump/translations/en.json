@@ -1,0 +1,219 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add heat pump",
+        "description": "How do you want to provide the local key?",
+        "menu_options": {
+          "cloud": "Fetch it with my Tuya cloud project (recommended)",
+          "manual": "Enter device ID and local key myself"
+        }
+      },
+      "cloud": {
+        "title": "Tuya cloud project",
+        "description": "Access ID and secret of your project on platform.tuya.com (Overview → Authorization key), with your Smart Life account linked. They are only used now to read the local key and are not stored.",
+        "data": {
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Data center"
+        }
+      },
+      "pick": {
+        "title": "Choose the heat pump",
+        "description": "Heat pumps are listed first. Afterwards the device is looked up on your network, which takes a few seconds.",
+        "data": {
+          "device": "Device"
+        }
+      },
+      "manual": {
+        "title": "Enter manually",
+        "description": "Leave the IP address empty to find the heat pump on the network automatically.",
+        "data": {
+          "device_id": "Device ID",
+          "local_key": "Local Key",
+          "host": "IP address (optional)"
+        }
+      },
+      "host": {
+        "title": "IP address",
+        "description": "The heat pump was not found on the network. Enter its IP address (see your router).",
+        "data": {
+          "host": "IP address"
+        }
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "description": "New IP address, or a new local key after the heat pump was paired again in the app. Leave the key empty to keep it.",
+        "data": {
+          "host": "IP address",
+          "local_key": "Local Key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Access ID, secret or data center are wrong.",
+      "cloud_error": "The Tuya cloud did not answer as expected. Check that the Smart Life account is linked to the project.",
+      "no_devices": "No devices found in the linked Smart Life account.",
+      "invalid_local_key": "The local key does not fit (16 characters, from the cloud project).",
+      "cannot_connect": "The heat pump does not answer at this address."
+    },
+    "abort": {
+      "already_configured": "This heat pump is already set up; address and key were updated.",
+      "reconfigure_successful": "Connection updated.",
+      "unsupported_protocol": "The heat pump uses Tuya protocol {version}; only 3.4 is supported."
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "eu": "Central Europe",
+        "eu_west": "Western Europe",
+        "us": "Western America",
+        "us_east": "Eastern America",
+        "cn": "China",
+        "in": "India"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "flow_temperature": {
+        "name": "Flow temperature"
+      },
+      "return_temperature": {
+        "name": "Return temperature"
+      },
+      "outdoor_temperature": {
+        "name": "Outdoor temperature"
+      },
+      "dhw_temperature": {
+        "name": "Hot water tank"
+      },
+      "temperature_spread": {
+        "name": "Temperature spread"
+      },
+      "heating_power": {
+        "name": "Heating power"
+      },
+      "power_consumption": {
+        "name": "Power consumption"
+      },
+      "cop": {
+        "name": "COP"
+      },
+      "compressor_frequency": {
+        "name": "Compressor frequency"
+      },
+      "water_flow": {
+        "name": "Water flow"
+      },
+      "electric_energy": {
+        "name": "Electric energy"
+      },
+      "heat_energy": {
+        "name": "Heat energy"
+      },
+      "electric_energy_today": {
+        "name": "Electric energy today"
+      },
+      "heat_energy_today": {
+        "name": "Heat energy today"
+      },
+      "cop_today": {
+        "name": "COP today"
+      },
+      "cop_total": {
+        "name": "COP since setup"
+      },
+      "discharge_temperature": {
+        "name": "Discharge gas temperature"
+      },
+      "suction_temperature": {
+        "name": "Suction gas temperature"
+      },
+      "evaporator_temperature": {
+        "name": "Evaporator temperature"
+      },
+      "cooling_temperature": {
+        "name": "Cooling temperature"
+      },
+      "heatsink_temperature": {
+        "name": "Heat sink temperature"
+      },
+      "low_pressure_temperature": {
+        "name": "Low pressure saturation temperature"
+      },
+      "total_outlet_temperature": {
+        "name": "Total outlet temperature"
+      },
+      "main_eev_opening": {
+        "name": "Main expansion valve"
+      },
+      "aux_eev_opening": {
+        "name": "Auxiliary expansion valve"
+      },
+      "compressor_current": {
+        "name": "Compressor current"
+      },
+      "dc_bus_voltage": {
+        "name": "DC bus voltage"
+      },
+      "fan_1_speed": {
+        "name": "Fan 1"
+      },
+      "fan_2_speed": {
+        "name": "Fan 2"
+      },
+      "low_pressure": {
+        "name": "Low pressure"
+      },
+      "evu_signal": {
+        "name": "Utility lock signal (EVU)"
+      },
+      "sg_ready_signal": {
+        "name": "SG Ready signal"
+      }
+    },
+    "select": {
+      "work_mode": {
+        "name": "Operating mode",
+        "state": {
+          "wth": "Hot water",
+          "heat": "Heating",
+          "cool": "Cooling",
+          "wth_heat": "Hot water + heating",
+          "wth_cool": "Hot water + cooling"
+        }
+      },
+      "performance_mode": {
+        "name": "Performance mode",
+        "state": {
+          "smart": "Smart",
+          "strong": "Powerful",
+          "mute": "Quiet"
+        }
+      }
+    },
+    "number": {
+      "dhw_setpoint": {
+        "name": "Hot water setpoint"
+      },
+      "heating_setpoint": {
+        "name": "Heating setpoint"
+      },
+      "cooling_setpoint": {
+        "name": "Cooling setpoint"
+      }
+    },
+    "binary_sensor": {
+      "fault": {
+        "name": "Fault",
+        "state_attributes": {
+          "error_codes": {
+            "name": "Error codes"
+          }
+        }
+      }
+    }
+  }
+}
