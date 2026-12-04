@@ -30,10 +30,10 @@ class SplitCostTest(unittest.TestCase):
         acc = EnergyAccumulator()
         t = T0
         # 1 h heating at 1.2 kW / 4.8 kW, then 30 min hot water at 2 kW / 5 kW; 0.30 €/kWh
-        for i in range(0, 3600, 10):
+        for _ in range(0, 3600, 10):
             acc.update(t, 1200, 4.8, dhw=False, price=0.30)
             t += timedelta(seconds=10)
-        for i in range(0, 1801, 10):
+        for _ in range(0, 1801, 10):
             acc.update(t, 2000, 5.0, dhw=True, price=0.30)
             t += timedelta(seconds=10)
         self.assertAlmostEqual(acc.electric_total, 1.2 + 1.0, places=6)
