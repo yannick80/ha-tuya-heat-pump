@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-12-04
+
 - New sensors to see whether the heat pump cycles: compressor starts (total and today), compressor runtime and the average cycle length today. Starts and runtime keep counting across restarts and are in the long-term statistics. A stop under one minute is no new start; a compressor already running at startup is not counted.
 
 ## [0.1.1] – 2026-12-04
