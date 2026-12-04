@@ -26,7 +26,7 @@ class HeatPumpNumberDescription(NumberEntityDescription):
 
 
 def _setpoint(key: str, dp: int, icon: str) -> HeatPumpNumberDescription:
-    # Range as declared by the device (Tuya spec: 0–99, step 1).
+    # Range: the limits from the options (device allows 0–99).
     return HeatPumpNumberDescription(
         key=key,
         dp=dp,
@@ -61,6 +61,14 @@ class HeatPumpNumber(HeatPumpEntity, NumberEntity):
     def __init__(self, coordinator: HeatPumpCoordinator, description: HeatPumpNumberDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def native_min_value(self) -> float:
+        return self.coordinator.limits[self.entity_description.key][0]
+
+    @property
+    def native_max_value(self) -> float:
+        return self.coordinator.limits[self.entity_description.key][1]
 
     @property
     def native_value(self) -> float | None:

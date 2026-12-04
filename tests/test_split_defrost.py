@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from custom_components.tuya_heat_pump.decode import is_dhw_run
 from custom_components.tuya_heat_pump.defrost import DefrostDetector, looks_like_defrost
-from custom_components.tuya_heat_pump.energy import EnergyAccumulator
+from custom_components.tuya_heat_pump.energy import EnergyAccumulator, price_per_kwh
 
 T0 = datetime(2026, 12, 4, 10, 0, 0)
 HEATING = {"compressor_frequency": 29, "flow_temperature": 38, "return_temperature": 36,
@@ -69,6 +69,39 @@ class SplitCostTest(unittest.TestCase):
         self.assertEqual((r.electric_dhw_total, r.cost_total, r.day), (3.5, 12.0, "2026-12-04"))
         old = EnergyAccumulator.from_dict({"electric_total": 10.0, "heat_total": 30.0, "day": "2026-12-04"})
         self.assertEqual((old.electric_total, old.electric_dhw_total, old.electric_heating_total), (10.0, 0.0, 10.0))
+
+
+class StandbyPriceTest(unittest.TestCase):
+    def test_standby_is_counted_apart_and_not_as_heating(self):
+        acc = EnergyAccumulator()
+        t = T0
+        for _ in range(0, 3600, 10):  # 1 h heating at 1.2 kW
+            acc.update(t, 1200, 4.8, running=True)
+            t += timedelta(seconds=10)
+        for _ in range(0, 3601, 10):  # 1 h standby at 18 W
+            acc.update(t, 18, 0, running=False)
+            t += timedelta(seconds=10)
+        self.assertAlmostEqual(acc.electric_standby_total, 0.018, places=6)
+        self.assertAlmostEqual(acc.electric_heating_total, 1.2, places=6)
+        self.assertAlmostEqual(acc.electric_total, 1.218, places=6)
+        self.assertEqual(acc.cop_heating_total, 4.0)
+        acc.roll_day(datetime(2026, 12, 5))
+        self.assertEqual(acc.electric_standby_today, 0)
+        self.assertAlmostEqual(EnergyAccumulator.from_dict(acc.to_dict()).electric_standby_total, 0.018, places=6)
+
+    def test_price_units(self):
+        self.assertEqual(price_per_kwh("0.31", "EUR/kWh"), 0.31)
+        self.assertAlmostEqual(price_per_kwh("31.5", "ct/kWh"), 0.315)
+        self.assertAlmostEqual(price_per_kwh(120, "EUR/MWh"), 0.12)
+        self.assertEqual(price_per_kwh("0.28", None), 0.28)
+        self.assertIsNone(price_per_kwh("unavailable", "EUR/kWh"))
+        self.assertEqual(price_per_kwh(-0.05, "EUR/kWh"), -0.05, "dynamic tariffs can be negative")
+
+    def test_negative_price_lowers_the_cost(self):
+        acc = EnergyAccumulator()
+        acc.update(T0, 1000, 3, price=-0.10)
+        acc.update(T0 + timedelta(minutes=3), 1000, 3, price=0.30)  # 0.05 kWh at −0.10
+        self.assertAlmostEqual(acc.cost_total, -0.005)
 
 
 class DefrostTest(unittest.TestCase):

@@ -17,6 +17,7 @@ EXTRA_SENSORS = {
     "electric_energy_heating", "heat_energy_heating", "electric_energy_dhw", "heat_energy_dhw",
     "cop_heating_total", "cop_dhw_total", "energy_cost", "energy_cost_today",
     "defrosts", "defrosts_today", "defrost_time_today",
+    "short_cycles_today", "shortest_pause_today", "starts_last_hour", "electric_energy_standby", "connection",
 }
 
 
@@ -58,7 +59,7 @@ class TranslationTest(unittest.TestCase):
                 for part in path.split("."):
                     value = value[part]
                 for placeholder in re.findall(r"{(\w+)}", value):
-                    self.assertEqual(placeholder, "version", f"{lang}: {path}")
+                    self.assertIn(placeholder, {"version", "host", "minutes", "error", "values"}, f"{lang}: {path}")
 
 
 if __name__ == "__main__":

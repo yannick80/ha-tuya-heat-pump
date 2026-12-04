@@ -10,11 +10,11 @@ from unittest.mock import AsyncMock, patch
 
 try:
     import pytest
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 except ImportError as err:  # local run with `python3 -m unittest`: no Home Assistant here
     raise unittest.SkipTest("needs pytest-homeassistant-custom-component") from err
 
-from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntryState
+from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE, SOURCE_USER, ConfigEntryState
 from pathlib import Path
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
@@ -46,20 +46,36 @@ class FakeClient:
 
     instances: list[FakeClient] = []
     reachable = True
+    key_rejected = False
 
-    def __init__(self, host, local_key, on_dps, on_connection=None, *, port=6668, push_dps=()):
+    def __init__(self, host, local_key, on_dps, on_connection=None, *, port=6668, push_dps=(), on_auth_error=None):
         self.host = host
         self._on_dps = on_dps
         self._on_connection = on_connection
+        self._on_auth_error = on_auth_error
         self.connected = False
         self.sent: list[dict] = []
         self.last_error = None
+        self.auth_failed = False
+        self.reconnects = 0
+        self.connected_since = None
+        self.reconnect_calls = 0
         FakeClient.instances.append(self)
 
     async def start(self):
+        if FakeClient.key_rejected:
+            self.auth_failed = True
+            self.last_error = "key exchange failed"
+            if self._on_auth_error:
+                self._on_auth_error()
+            return
         if FakeClient.reachable:
             self.connected = True
+            self.connected_since = 1_800_000_000.0
             self._on_connection(True)
+
+    async def reconnect(self):
+        self.reconnect_calls += 1
 
     async def wait_connected(self, timeout):
         return self.connected
@@ -81,6 +97,7 @@ class FakeClient:
 def client_class():
     FakeClient.instances.clear()
     FakeClient.reachable = True
+    FakeClient.key_rejected = False
     with patch("custom_components.tuya_heat_pump.coordinator.TuyaHeatPumpClient", FakeClient):
         yield FakeClient
 
@@ -96,12 +113,13 @@ async def setup_entry(hass: HomeAssistant) -> MockConfigEntry:
 # --------------------------------------------------------------------------- entities
 
 
-async def test_entities_from_pushes(hass: HomeAssistant, client_class) -> None:
+async def test_entities_from_pushes(hass: HomeAssistant, client_class, freezer) -> None:
     entry = await setup_entry(hass)
     assert entry.state is ConfigEntryState.LOADED
     client = client_class.instances[0]
     client.push(dict(QUERY_DPS))
     client.push({"101": DP101})
+    freezer.tick(130)  # the COP is shown 2 minutes after a start
     client.push({"140": DP140})
     await hass.async_block_till_done()
 
@@ -436,3 +454,228 @@ def test_there_are_four_blueprints() -> None:
     assert [p.name for p in BLUEPRINTS] == [
         "fault_notification.yaml", "offline_notification.yaml", "pv_hot_water_boost.yaml", "starts_notification.yaml",
     ]
+
+
+
+# --------------------------------------------------------------------------- 0.3: package A + B
+
+
+async def test_cop_only_while_running_steadily(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push({"101": status(freq=0), "140": DP140})
+    await hass.async_block_till_done()
+    cop = hass.states.get("sensor.heat_pump_cop")
+    assert cop.state == "unknown"
+    assert cop.attributes["reason"] == "compressor_off"
+    client.push({"101": status(freq=30)})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_pump_cop").attributes["reason"] == "starting"
+    freezer.tick(130)
+    client.push({"140": DP140})
+    await hass.async_block_till_done()
+    cop = hass.states.get("sensor.heat_pump_cop")
+    assert float(cop.state) == 3.3
+    assert cop.attributes["reason"] == "ok"
+
+
+async def test_compressor_cycling_and_standby(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push({"101": status(freq=0)})
+    # five 4-minute runs with 2-minute pauses: too many starts per hour
+    for _ in range(5):
+        for freq, seconds in ((30, 240), (0, 120)):
+            for _ in range(0, seconds, 10):
+                client.push({"101": status(freq=freq), "140": DP140})
+                freezer.tick(10)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heat_pump_compressor_running").state == "off"
+    cycling = hass.states.get("binary_sensor.heat_pump_cycling")
+    assert cycling.state == "on"
+    assert cycling.attributes["starts_last_hour"] == 5
+    assert hass.states.get("sensor.heat_pump_short_cycles_today").state == "5"
+    assert float(hass.states.get("sensor.heat_pump_shortest_pause_today").state) == 2.0
+    assert hass.states.get("sensor.heat_pump_starts_in_the_last_hour").state == "5"
+    # power during the pauses is standby, not heating
+    assert float(hass.states.get("sensor.heat_pump_electric_energy_standby").state) > 0
+    standby = hass.states.get("sensor.heat_pump_electric_energy_standby")
+    assert standby.attributes["derived_from"].endswith("while the compressor is off")
+    assert hass.states.get("sensor.heat_pump_electric_energy_hot_water").attributes["estimated"] is True
+
+
+async def test_connection_sensor_and_reconnect_button(hass: HomeAssistant, client_class) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    conn = hass.states.get("sensor.heat_pump_connection")
+    assert conn.state == "connected"
+    assert conn.attributes["host"] == "192.0.2.10"
+    await hass.services.async_call("button", "press", {"entity_id": "button.heat_pump_reconnect"}, blocking=True)
+    assert client.reconnect_calls == 1
+    await client.stop()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_pump_connection").state == "disconnected"
+    assert hass.states.get("button.heat_pump_reconnect").state != "unavailable"
+
+
+async def test_offline_and_implausible_repairs(hass: HomeAssistant, client_class, freezer) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    entry = await setup_entry(hass)
+    client = client_class.instances[0]
+    registry = ir.async_get(hass)
+    await client.stop()
+    freezer.tick(31 * 60)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, f"offline_{entry.entry_id}") is not None
+    await client.start()
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, f"offline_{entry.entry_id}") is None
+
+    words = list(DP101_WORDS)
+    words[2] = -60  # outdoor temperature
+    client.push({"101": pack(words)})
+    await hass.async_block_till_done()
+    issue = registry.async_get_issue(DOMAIN, f"implausible_{entry.entry_id}")
+    assert issue is not None
+    assert "outdoor_temperature = -60" in issue.translation_placeholders["values"]
+    client.push({"101": DP101})
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, f"implausible_{entry.entry_id}") is None
+
+
+async def test_rejected_key_starts_reauth(hass: HomeAssistant, client_class) -> None:
+    client_class.key_rejected = True
+    entry = await setup_entry(hass)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert any(f["context"]["source"] == SOURCE_REAUTH for f in flows)
+
+
+async def test_reauth_flow_with_new_key(hass: HomeAssistant, no_setup) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID)
+    entry.add_to_hass(hass)
+    new_key = "fedcba9876543210"
+    probe = AsyncMock(side_effect=[TuyaAuthError("reset"), QUERY_DPS])
+    with patch(f"{FLOW}.probe", probe):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}, data=entry.data
+        )
+        assert result["step_id"] == "reauth_confirm"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_LOCAL_KEY: "short"})
+        assert result["errors"] == {"base": "invalid_local_key"}
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_LOCAL_KEY: new_key})
+        assert result["errors"] == {"base": "invalid_local_key"}, "probe rejected it"
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_LOCAL_KEY: new_key})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_LOCAL_KEY] == new_key
+
+
+async def test_reauth_flow_fetches_key_from_cloud(hass: HomeAssistant, no_setup) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID)
+    entry.add_to_hass(hass)
+    FakeCloud.fail = False
+    with patch(f"{FLOW}.TuyaCloud", FakeCloud), patch(f"{FLOW}.probe", AsyncMock(return_value=QUERY_DPS)):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}, data=entry.data
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_ACCESS_ID: "id", CONF_ACCESS_SECRET: "secret", CONF_REGION: "eu"}
+        )
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_LOCAL_KEY] == KEY
+
+
+async def test_water_heater_and_climate(hass: HomeAssistant, client_class) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))  # wth_heat, smart, dhw 50, heating 36
+    client.push({"101": DP101})
+    await hass.async_block_till_done()
+    wh = hass.states.get("water_heater.heat_pump_hot_water")
+    assert wh.state == "heat_pump"
+    assert wh.attributes["temperature"] == 50
+    assert wh.attributes["current_temperature"] == 48
+    assert (wh.attributes["min_temp"], wh.attributes["max_temp"]) == (30, 60)
+    clim = hass.states.get("climate.heat_pump_heating_circuit")
+    assert clim.state == "heat"
+    assert clim.attributes["temperature"] == 36
+    assert clim.attributes["preset_mode"] == "smart"
+    assert clim.attributes["hvac_action"] == "heating"
+
+    await hass.services.async_call("water_heater", "set_temperature",
+                                   {"entity_id": "water_heater.heat_pump_hot_water", "temperature": 52}, blocking=True)
+    await hass.services.async_call("climate", "set_temperature",
+                                   {"entity_id": "climate.heat_pump_heating_circuit", "temperature": 34}, blocking=True)
+    await hass.services.async_call("climate", "set_preset_mode",
+                                   {"entity_id": "climate.heat_pump_heating_circuit", "preset_mode": "mute"}, blocking=True)
+    # heating off keeps hot water running
+    await hass.services.async_call("climate", "set_hvac_mode",
+                                   {"entity_id": "climate.heat_pump_heating_circuit", "hvac_mode": "off"}, blocking=True)
+    assert client.sent == [{110: 52}, {111: 34}, {2: "mute"}, {5: "wth"}]
+    assert hass.states.get("climate.heat_pump_heating_circuit").state == "off"
+    assert hass.states.get("water_heater.heat_pump_hot_water").state == "heat_pump"
+    # hot water off is refused while it is the only mode
+    with pytest.raises(Exception):
+        await hass.services.async_call("water_heater", "set_operation_mode",
+                                       {"entity_id": "water_heater.heat_pump_hot_water", "operation_mode": "off"}, blocking=True)
+    await hass.services.async_call("climate", "set_hvac_mode",
+                                   {"entity_id": "climate.heat_pump_heating_circuit", "hvac_mode": "heat"}, blocking=True)
+    assert client.sent[-1] == {5: "wth_heat"}
+    await hass.services.async_call("water_heater", "set_operation_mode",
+                                   {"entity_id": "water_heater.heat_pump_hot_water", "operation_mode": "off"}, blocking=True)
+    assert client.sent[-1] == {5: "heat"}
+    with pytest.raises(Exception):
+        await hass.services.async_call("water_heater", "set_temperature",
+                                       {"entity_id": "water_heater.heat_pump_hot_water", "temperature": 70}, blocking=True)
+
+
+async def test_hot_water_and_defrost_events(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))
+    client.push({"101": status(flow=52, tank=46)})  # hot water run starts
+    for _ in range(12):
+        client.push({"140": DP140})
+        freezer.tick(10)
+    client.push({"101": status(flow=38, tank=50)})  # back to heating
+    await hass.async_block_till_done()
+    event = hass.states.get("event.heat_pump_hot_water_charge")
+    assert event.attributes["event_type"] == "finished"
+    assert event.attributes["duration_min"] == 2.0
+    assert event.attributes["electric_kwh"] > 0
+    assert (event.attributes["tank_start"], event.attributes["tank_end"]) == (46, 50)
+
+    for changes, seconds in (({"fan": 0, "flow": 33, "return": 36}, 120), ({}, 60)):
+        for _ in range(0, seconds, 10):
+            client.push({"101": status(**changes)})
+            freezer.tick(10)
+    await hass.async_block_till_done()
+    defrost = hass.states.get("event.heat_pump_defrost")
+    assert defrost.attributes["event_type"] == "finished"
+    assert defrost.attributes["duration_min"] >= 1.5
+
+
+async def test_options_limits_and_price_sensor(hass: HomeAssistant, client_class, freezer) -> None:
+    hass.states.async_set("sensor.tariff", "30", {"unit_of_measurement": "ct/kWh"})
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump",
+                            options={"price_entity": "sensor.tariff", "dhw_max": 55})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = client_class.instances[0]
+    assert hass.states.get("number.heat_pump_hot_water_setpoint").attributes["max"] == 55
+    client.push({"101": DP101})
+    for _ in range(11):
+        client.push({"140": DP140})  # 1296 W
+        freezer.tick(36)
+    await hass.async_block_till_done()
+    electric = float(hass.states.get("sensor.heat_pump_electric_energy").state)
+    cost = float(hass.states.get("sensor.heat_pump_electricity_cost").state)
+    assert abs(cost - electric * 0.30) < 0.001
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"dhw_min": 60, "dhw_max": 50})
+    assert result["errors"] == {"dhw_max": "min_above_max"}

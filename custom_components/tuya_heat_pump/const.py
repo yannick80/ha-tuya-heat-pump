@@ -10,8 +10,29 @@ CONF_PROTOCOL = "protocol"
 CONF_ACCESS_ID = "access_id"
 CONF_ACCESS_SECRET = "access_secret"
 CONF_REGION = "region"
+
+# options
 CONF_PRICE = "price"
+CONF_PRICE_ENTITY = "price_entity"
+CONF_SHORT_RUN = "short_run_minutes"
+CONF_STARTS_PER_HOUR = "starts_per_hour"
+CONF_LIMITS = {
+    # setpoint key: (min option, max option, default min, default max)
+    "dhw_setpoint": ("dhw_min", "dhw_max", 30, 60),
+    "heating_setpoint": ("heating_min", "heating_max", 20, 55),
+    "cooling_setpoint": ("cooling_min", "cooling_max", 7, 25),
+}
+DEFAULT_SHORT_RUN = 10
+DEFAULT_STARTS_PER_HOUR = 3
 
 PROTOCOL_VERSION = "3.4"
 STORAGE_VERSION = 1
 SETUP_TIMEOUT = 20.0
+
+COP_WARMUP_SECONDS = 120  # no COP in the first minutes after a start
+COP_MIN_HEAT_KW = 0.3  # no COP below this heat output
+OFFLINE_REPAIR_MINUTES = 30
+MIN_DHW_RUN_SECONDS = 60  # shorter hot water runs fire no event
+PLAUSIBLE_TEMPERATURE = (-40, 90)  # °C; outside: repair issue
+EVENT_DHW_CHARGE = "dhw_charge"
+EVENT_DEFROST = "defrost"

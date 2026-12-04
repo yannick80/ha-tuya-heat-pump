@@ -48,6 +48,16 @@
           "host": "IP address",
           "local_key": "Local Key"
         }
+      },
+      "reauth_confirm": {
+        "title": "Local key rejected",
+        "description": "The heat pump no longer accepts the local key, e.g. after it was paired again in the app. Enter the new local key, or the access ID and secret of your Tuya cloud project to fetch it.",
+        "data": {
+          "local_key": "Local Key",
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Data center"
+        }
       }
     },
     "error": {
@@ -60,7 +70,8 @@
     "abort": {
       "already_configured": "This heat pump is already set up; address and key were updated.",
       "reconfigure_successful": "Connection updated.",
-      "unsupported_protocol": "The heat pump uses Tuya protocol {version}; only 3.4 is supported."
+      "unsupported_protocol": "The heat pump uses Tuya protocol {version}; only 3.4 is supported.",
+      "reauth_successful": "Local key updated."
     }
   },
   "selector": {
@@ -217,6 +228,26 @@
       },
       "defrost_time_today": {
         "name": "Defrost time today"
+      },
+      "short_cycles_today": {
+        "name": "Short cycles today"
+      },
+      "shortest_pause_today": {
+        "name": "Shortest pause today"
+      },
+      "starts_last_hour": {
+        "name": "Starts in the last hour"
+      },
+      "electric_energy_standby": {
+        "name": "Electric energy standby"
+      },
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "key_rejected": "Local key rejected"
+        }
       }
     },
     "select": {
@@ -264,18 +295,92 @@
       },
       "defrosting": {
         "name": "Defrosting"
+      },
+      "compressor_running": {
+        "name": "Compressor running"
+      },
+      "cycling": {
+        "name": "Cycling"
+      }
+    },
+    "button": {
+      "reconnect": {
+        "name": "Reconnect"
+      }
+    },
+    "water_heater": {
+      "hot_water": {
+        "name": "Hot water"
+      }
+    },
+    "climate": {
+      "heating_circuit": {
+        "name": "Heating circuit",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "strong": "Powerful",
+              "mute": "Quiet"
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "dhw_charge": {
+        "name": "Hot water charge",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "finished": "Finished"
+            }
+          }
+        }
+      },
+      "defrost": {
+        "name": "Defrost",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "finished": "Finished"
+            }
+          }
+        }
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Electricity price",
-        "description": "Price per kWh for the cost sensors, e.g. your heat pump tariff. Leave empty for no cost sensors.",
+        "title": "Options",
+        "description": "Costs: a fixed price per kWh, or a price sensor (e.g. dynamic tariff; ct/kWh is converted). Cycling: when a cycle counts as short and how many starts per hour are acceptable. Limits for the setpoints in Home Assistant.",
         "data": {
-          "price": "Electricity price"
+          "price": "Electricity price (fixed)",
+          "price_entity": "Electricity price sensor",
+          "short_run_minutes": "Short cycle below",
+          "starts_per_hour": "Acceptable starts per hour",
+          "dhw_min": "Hot water setpoint min",
+          "dhw_max": "Hot water setpoint max",
+          "heating_min": "Heating setpoint min",
+          "heating_max": "Heating setpoint max",
+          "cooling_min": "Cooling setpoint min",
+          "cooling_max": "Cooling setpoint max"
         }
       }
+    },
+    "error": {
+      "min_above_max": "The minimum must be below the maximum."
+    }
+  },
+  "issues": {
+    "offline": {
+      "title": "Heat pump not reachable",
+      "description": "The heat pump at {host} has not been reachable for more than {minutes} minutes (last error: {error}). Check its Wi-Fi connection; the integration keeps trying and removes this note once it is back."
+    },
+    "implausible": {
+      "title": "Implausible values from the heat pump",
+      "description": "The heat pump reports values outside the plausible range: {values}. A sensor of the heat pump may be faulty or not connected."
     }
   }
 }

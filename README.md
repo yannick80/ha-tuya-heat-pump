@@ -89,7 +89,21 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `binary_sensor.heat_pump_hot_water_run` | | on while the tank is heated (estimated) |
 | `binary_sensor.heat_pump_defrosting` | | on while defrosting (estimated) |
 | `binary_sensor.heat_pump_fault` | | attribute `error_codes` |
+| `binary_sensor.heat_pump_compressor_running` | | on while the compressor runs |
+| `binary_sensor.heat_pump_cycling` | | conspicuous cycling (see below) |
+| `sensor.heat_pump_short_cycles_today` / `_shortest_pause_today` / `_starts_in_the_last_hour` | –, min, – | cycling details |
+| `sensor.heat_pump_electric_energy_standby` | kWh | electricity while the compressor stands still |
+| `water_heater.heat_pump_hot_water` | °C | hot water as a native water heater (setpoint, on/off) |
+| `climate.heat_pump_heating_circuit` | °C | heating circuit as a thermostat (heat / cool / off, setpoint, performance mode as preset) |
+| `event.heat_pump_hot_water_charge` / `event.heat_pump_defrost` | | fired when a hot water charge / defrost has finished, with duration and energy |
+| `sensor.heat_pump_connection`, `button.heat_pump_reconnect` | | diagnostics: connection state (connected since, last error, reconnects) and a reconnect button |
 | diagnostics | | discharge/suction gas, evaporator, heat sink, low pressure and its saturation temperature, expansion valves, compressor current, DC bus voltage, fans, utility lock (EVU) and SG Ready signal |
+
+**COP only while it means something.** The instantaneous COP is *unknown* while the compressor stands still, in the first 2 minutes after a start, while defrosting and below 0.3 kW heat output; the attribute `reason` says why. That keeps standby zeros and start-up spikes out of the statistics.
+
+**Standby.** Electricity while the compressor is off is counted as standby (`electric_energy_standby`) and is not part of heating; the overall COP includes it.
+
+**Where values come from.** Calculated sensors carry a `derived_from` attribute, estimates (hot water share, defrosts) also `estimated: true`.
 
 **How exact is the heat?** The heat output is calculated by the heat pump itself, it is not measured. Use the COP values for comparisons and trends; an exact figure (e.g. for a subsidy) needs a calibrated heat meter.
 
@@ -116,9 +130,34 @@ Many starts per hour and short cycles (as a rough guide: more than about 3 start
 
 Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the flow is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
 
-## Electricity cost
+## Options
 
-Integration entry → **Configure** → electricity price per kWh (e.g. your heat pump tariff). Then `sensor.heat_pump_electricity_cost` (total, with long-term statistics) and `…_electricity_cost_today` appear. A price change only applies from then on. Leave the field empty to remove the cost sensors.
+Integration entry → **Configure**:
+
+- **Electricity price** – a fixed price per kWh, or a **price sensor** (e.g. Tibber, aWATTar, a template for a time-of-use tariff; ct/kWh and per-MWh prices are converted, negative prices lower the cost). Then `sensor.heat_pump_electricity_cost` (total, with long-term statistics) and `…_electricity_cost_today` appear.
+- **Cycling** – below how many minutes a cycle counts as short (default 10) and how many starts per hour are acceptable (default 3).
+- **Setpoint limits** – min/max for hot water (default 30–60 °C), heating (20–55 °C) and cooling (7–25 °C) in Home Assistant. The device itself accepts 0–99 °C; the limits protect against typos in dashboards and automations.
+
+## Is the heat pump cycling? (details)
+
+`binary_sensor.heat_pump_cycling` is on when there were more starts in the last hour than allowed, or when more than half of today's cycles (at least 4) were short. Its attributes show the numbers it is based on.
+
+## Heating circuit and hot water as thermostats
+
+`climate.heat_pump_heating_circuit` and `water_heater.heat_pump_hot_water` work with the standard thermostat cards and voice assistants. The heat pump has one work mode for both, so:
+
+- heating **off** while hot water is on keeps hot water running (mode "hot water"); only without hot water the heat pump is switched off;
+- hot water **off** is possible while heating or cooling stays on; if hot water is the only mode, switch the heat pump off instead;
+- the climate entity's current temperature is the **flow temperature** (the heat pump has no room sensor).
+
+## Events
+
+`event.heat_pump_hot_water_charge` fires when a hot water run of at least 1 minute ends: duration, electricity, heat, COP, tank temperature before and after. `event.heat_pump_defrost` fires when a defrost ends: duration, electricity, outdoor temperature. Both show up in the logbook and can trigger automations.
+
+## Repairs and a changed local key
+
+- If the heat pump is paired again in the app, its local key changes. The integration then asks for the new key (Settings → Devices & services shows *Reauthentication required*): enter it, or the access ID and secret of the cloud project to fetch it.
+- Settings → **Repairs** shows a note when the heat pump has been offline for more than 30 minutes or reports implausible temperatures (e.g. a sensor not connected). The notes disappear on their own when things are back to normal.
 
 ## Defrosting
 

@@ -13,6 +13,7 @@ entered), and the connection is tested before the entry is created.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -22,6 +23,8 @@ from homeassistant.const import CONF_HOST
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -39,8 +42,14 @@ from .const import (
     CONF_ACCESS_ID,
     CONF_ACCESS_SECRET,
     CONF_DEVICE_ID,
+    CONF_LIMITS,
     CONF_LOCAL_KEY,
     CONF_PRICE,
+    CONF_PRICE_ENTITY,
+    CONF_SHORT_RUN,
+    CONF_STARTS_PER_HOUR,
+    DEFAULT_SHORT_RUN,
+    DEFAULT_STARTS_PER_HOUR,
     CONF_PROTOCOL,
     CONF_REGION,
     DOMAIN,
@@ -226,6 +235,46 @@ class HeatPumpConfigFlow(ConfigFlow, domain=DOMAIN):
             schema = vol.Schema({vol.Required(CONF_HOST, default=host): str})
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
 
+    # -- reauth (the heat pump rejects the local key, e.g. after pairing it again in the app)
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            key = (user_input.get(CONF_LOCAL_KEY) or "").strip()
+            if not key and user_input.get(CONF_ACCESS_ID) and user_input.get(CONF_ACCESS_SECRET):
+                cloud = TuyaCloud(async_get_clientsession(self.hass), user_input[CONF_ACCESS_ID],
+                                  user_input[CONF_ACCESS_SECRET], user_input.get(CONF_REGION, "eu"))
+                try:
+                    key = await cloud.local_key(entry.data[CONF_DEVICE_ID])
+                except CloudAuthError:
+                    errors["base"] = "invalid_auth"
+                except CloudError as err:
+                    _LOGGER.debug("Fetching the local key failed: %s", err)
+                    errors["base"] = "cloud_error"
+            if not errors:
+                if len(key) != 16:
+                    errors["base"] = "invalid_local_key"
+                else:
+                    error = await _check(entry.data[CONF_HOST], key)
+                    if error is None:
+                        return self.async_update_reload_and_abort(entry, data_updates={CONF_LOCAL_KEY: key})
+                    errors["base"] = error
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_LOCAL_KEY): PASSWORD,
+                vol.Optional(CONF_ACCESS_ID): str,
+                vol.Optional(CONF_ACCESS_SECRET): PASSWORD,
+                vol.Optional(CONF_REGION, default="eu"): SelectSelector(
+                    SelectSelectorConfig(options=list(REGIONS), translation_key=CONF_REGION, mode=SelectSelectorMode.DROPDOWN)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="reauth_confirm", data_schema=schema, errors=errors)
+
     # -- reconfigure (new IP address or new local key after re-pairing)
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -249,28 +298,39 @@ class HeatPumpConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
 
 
+def _number(lo: float, hi: float, step: float | str, unit: str) -> NumberSelector:
+    return NumberSelector(NumberSelectorConfig(min=lo, max=hi, step=step, mode=NumberSelectorMode.BOX, unit_of_measurement=unit))
+
+
 class HeatPumpOptionsFlow(OptionsFlow):
-    """Electricity price for the cost sensors (empty = no costs)."""
+    """Costs (fixed price or price sensor), cycling thresholds, setpoint limits."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            options = dict(self.config_entry.options)
-            price = user_input.get(CONF_PRICE)
-            if price is None:
-                options.pop(CONF_PRICE, None)
-            else:
-                options[CONF_PRICE] = float(price)
-            return self.async_create_entry(data=options)
-        current = self.config_entry.options.get(CONF_PRICE)
+            for key, (lo, hi, _dlo, _dhi) in CONF_LIMITS.items():
+                if user_input.get(lo) is not None and user_input.get(hi) is not None and user_input[lo] >= user_input[hi]:
+                    errors[hi] = "min_above_max"
+            if not errors:
+                options = {k: v for k, v in user_input.items() if v not in (None, "")}
+                for key in (CONF_PRICE,):
+                    if key in options:
+                        options[key] = float(options[key])
+                return self.async_create_entry(data=options)
+        current = dict(self.config_entry.options)
+        if user_input is not None:
+            current.update(user_input)
         currency = self.hass.config.currency
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_PRICE, description={"suggested_value": current}): NumberSelector(
-                    NumberSelectorConfig(
-                        min=0, max=5, step="any", mode=NumberSelectorMode.BOX,
-                        unit_of_measurement=f"{currency}/kWh",
-                    )
-                ),
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        suggested = lambda key, default=None: {"suggested_value": current.get(key, default)}  # noqa: E731
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_PRICE, description=suggested(CONF_PRICE)): _number(-1, 5, "any", f"{currency}/kWh"),
+            vol.Optional(CONF_PRICE_ENTITY, description=suggested(CONF_PRICE_ENTITY)): EntitySelector(
+                EntitySelectorConfig(domain=["sensor", "input_number"])
+            ),
+            vol.Optional(CONF_SHORT_RUN, description=suggested(CONF_SHORT_RUN, DEFAULT_SHORT_RUN)): _number(1, 60, 1, "min"),
+            vol.Optional(CONF_STARTS_PER_HOUR, description=suggested(CONF_STARTS_PER_HOUR, DEFAULT_STARTS_PER_HOUR)): _number(1, 20, 1, "/h"),
+        }
+        for _key, (lo, hi, dlo, dhi) in CONF_LIMITS.items():
+            fields[vol.Optional(lo, description=suggested(lo, dlo))] = _number(0, 99, 1, "°C")
+            fields[vol.Optional(hi, description=suggested(hi, dhi))] = _number(0, 99, 1, "°C")
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields), errors=errors)

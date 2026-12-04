@@ -8,6 +8,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import HeatPumpConfigEntry
 from .decode import DP_FAULT, DP_FAULT_2, active_faults
@@ -24,6 +25,8 @@ async def async_setup_entry(
         HeatPumpFault(coordinator, "fault"),
         HeatPumpDhwRun(coordinator, "dhw_run"),
         HeatPumpDefrosting(coordinator, "defrosting"),
+        HeatPumpCompressor(coordinator, "compressor_running"),
+        HeatPumpCycling(coordinator, "cycling"),
     ])
 
 
@@ -63,3 +66,42 @@ class HeatPumpDefrosting(HeatPumpEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.defrost.active
+
+
+class HeatPumpCompressor(HeatPumpEntity, BinarySensorEntity):
+    """On while the compressor runs (frequency above 0)."""
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:heat-pump"
+
+    @property
+    def is_on(self) -> bool | None:
+        if "compressor_frequency" not in self.coordinator.values:
+            return None
+        return self.coordinator.compressor_on
+
+
+class HeatPumpCycling(HeatPumpEntity, BinarySensorEntity):
+    """Conspicuous cycling: too many starts in the last hour, or most of today's cycles short."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:sync-alert"
+
+    @property
+    def available(self) -> bool:
+        return True  # judged from the counters, also while offline
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.cycling
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self.coordinator
+        return {
+            "starts_last_hour": c.cycles.starts_last_hour(dt_util.now()),
+            "starts_per_hour_limit": c.starts_per_hour,
+            "short_cycles_today": c.cycles.short_cycles_today,
+            "cycles_today": c.cycles.cycles_today,
+            "short_run_minutes": c.short_run_minutes,
+        }

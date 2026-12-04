@@ -89,3 +89,47 @@ class CycleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CycleMetricsTest(unittest.TestCase):
+    def test_short_cycles_and_shortest_pause(self):
+        c = CycleCounter()
+        # 5 min run, 3 min pause, 20 min run, 2 min pause, 4 min run, stop
+        feed(c, [(60, 0), (300, 30), (180, 0), (1200, 30), (120, 0), (240, 30), (120, 0)])
+        self.assertEqual(c.cycles_today, 3)
+        self.assertEqual(c.short_cycles_today, 2)
+        self.assertAlmostEqual(c.shortest_pause_today, 120, delta=5)
+
+    def test_short_run_threshold_is_configurable(self):
+        c = CycleCounter(short_run_seconds=200)
+        feed(c, [(60, 0), (300, 30), (120, 0)])
+        self.assertEqual(c.short_cycles_today, 0)
+
+    def test_starts_last_hour_and_suspicious(self):
+        c = CycleCounter()
+        t = feed(c, [(60, 0)] + [(240, 30), (120, 0)] * 5)  # 5 starts in 30 min
+        self.assertEqual(c.starts_last_hour(t), 5)
+        self.assertTrue(c.suspicious(t, 3))
+        self.assertFalse(c.suspicious(t, 6) and c.short_cycles_today * 2 <= c.cycles_today)
+        later = t + timedelta(hours=2)
+        self.assertEqual(c.starts_last_hour(later), 0)
+        self.assertTrue(c.suspicious(later, 3), "most of today's cycles were short")
+
+    def test_calm_day_is_not_suspicious(self):
+        c = CycleCounter()
+        t = feed(c, [(60, 0), (3600, 30), (600, 0), (3600, 30), (600, 0)])
+        self.assertFalse(c.suspicious(t, 3))
+
+    def test_pause_across_a_gap_is_unknown(self):
+        c = CycleCounter()
+        t = feed(c, [(60, 0), (300, 30), (120, 0)])
+        c.mark_gap()
+        feed(c, [(300, 30)], start=t + timedelta(minutes=10))
+        self.assertIsNone(c.shortest_pause_today)
+
+    def test_new_fields_survive_a_restart(self):
+        c = CycleCounter()
+        feed(c, [(60, 0), (300, 30), (180, 0), (300, 30), (120, 0)])
+        r = CycleCounter.from_dict(c.to_dict())
+        self.assertEqual((r.short_cycles_today, r.shortest_pause_today), (c.short_cycles_today, c.shortest_pause_today))
+        self.assertIsNone(CycleCounter.from_dict({"shortest_pause_today": "x"}).shortest_pause_today)

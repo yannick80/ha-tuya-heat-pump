@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- **Reauthentication:** when the heat pump rejects the local key, Home Assistant asks for the new one (or fetches it with the cloud project) instead of only logging an error.
+- **Repairs:** a note when the heat pump is offline for more than 30 minutes or reports implausible temperatures.
+- **COP only while running steadily:** unknown while the compressor is off, starting (2 min), defrosting or at very low output, with the reason as attribute.
+- **Standby electricity** counted apart; heating no longer includes it.
+- **Cycling:** short cycles today, shortest pause today, starts in the last hour and a "cycling" binary sensor; thresholds in the options.
+- **Compressor running** binary sensor.
+- **Connection** diagnostic sensor and a **reconnect** button.
+- **Price sensor** for dynamic tariffs (ct/kWh and per-MWh converted, negative prices allowed).
+- **Setpoint limits** in the options (defaults: hot water 30–60 °C, heating 20–55 °C, cooling 7–25 °C).
+- **Native entities:** `water_heater` for hot water and `climate` for the heating circuit (heating off keeps hot water running).
+- **Events:** hot water charge finished and defrost finished, with duration and energy.
+- Calculated sensors show `derived_from`, estimates `estimated: true`.
+
 ## [0.2.0] – 2026-12-04
 
 - Hot water and heating apart: electricity and heat during hot water runs and for heating, COP per circuit since setup, and a "hot water run" binary sensor (estimated from flow, tank temperature and heating setpoint).

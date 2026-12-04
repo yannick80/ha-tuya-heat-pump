@@ -48,6 +48,16 @@
           "host": "IP-Adresse",
           "local_key": "Local Key"
         }
+      },
+      "reauth_confirm": {
+        "title": "Local Key abgelehnt",
+        "description": "Die Wärmepumpe akzeptiert den Local Key nicht mehr, z. B. weil sie in der App neu eingebunden wurde. Neuen Local Key eintragen oder Access ID und Secret des Tuya-Cloud-Projekts, um ihn abzurufen.",
+        "data": {
+          "local_key": "Local Key",
+          "access_id": "Access ID",
+          "access_secret": "Access Secret",
+          "region": "Rechenzentrum"
+        }
       }
     },
     "error": {
@@ -60,7 +70,8 @@
     "abort": {
       "already_configured": "Diese Wärmepumpe ist schon eingerichtet; Adresse und Key wurden aktualisiert.",
       "reconfigure_successful": "Verbindung aktualisiert.",
-      "unsupported_protocol": "Die Wärmepumpe nutzt Tuya-Protokoll {version}; unterstützt wird nur 3.4."
+      "unsupported_protocol": "Die Wärmepumpe nutzt Tuya-Protokoll {version}; unterstützt wird nur 3.4.",
+      "reauth_successful": "Local Key aktualisiert."
     }
   },
   "selector": {
@@ -217,6 +228,26 @@
       },
       "defrost_time_today": {
         "name": "Abtaudauer heute"
+      },
+      "short_cycles_today": {
+        "name": "Kurze Zyklen heute"
+      },
+      "shortest_pause_today": {
+        "name": "Kürzeste Pause heute"
+      },
+      "starts_last_hour": {
+        "name": "Starts in der letzten Stunde"
+      },
+      "electric_energy_standby": {
+        "name": "Strom Standby"
+      },
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "Verbunden",
+          "disconnected": "Getrennt",
+          "key_rejected": "Local Key abgelehnt"
+        }
       }
     },
     "select": {
@@ -264,18 +295,92 @@
       },
       "defrosting": {
         "name": "Abtauung"
+      },
+      "compressor_running": {
+        "name": "Kompressor läuft"
+      },
+      "cycling": {
+        "name": "Auffälliges Takten"
+      }
+    },
+    "button": {
+      "reconnect": {
+        "name": "Neu verbinden"
+      }
+    },
+    "water_heater": {
+      "hot_water": {
+        "name": "Warmwasser"
+      }
+    },
+    "climate": {
+      "heating_circuit": {
+        "name": "Heizkreis",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "smart": "Smart",
+              "strong": "Stark",
+              "mute": "Leise"
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "dhw_charge": {
+        "name": "Warmwasserladung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "finished": "Beendet"
+            }
+          }
+        }
+      },
+      "defrost": {
+        "name": "Abtauung",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "finished": "Beendet"
+            }
+          }
+        }
       }
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Strompreis",
-        "description": "Preis pro kWh für die Kosten-Sensoren, z. B. dein Wärmepumpentarif. Leer lassen, wenn keine Kosten berechnet werden sollen.",
+        "title": "Optionen",
+        "description": "Kosten: fester Preis pro kWh oder ein Preis-Sensor (z. B. dynamischer Tarif; ct/kWh wird umgerechnet). Takten: ab wann ein Zyklus kurz ist und wie viele Starts pro Stunde in Ordnung sind. Grenzen für die Sollwerte in Home Assistant.",
         "data": {
-          "price": "Strompreis"
+          "price": "Strompreis (fest)",
+          "price_entity": "Strompreis-Sensor",
+          "short_run_minutes": "Kurzer Zyklus unter",
+          "starts_per_hour": "Erlaubte Starts pro Stunde",
+          "dhw_min": "Sollwert Warmwasser min",
+          "dhw_max": "Sollwert Warmwasser max",
+          "heating_min": "Sollwert Heizen min",
+          "heating_max": "Sollwert Heizen max",
+          "cooling_min": "Sollwert Kühlen min",
+          "cooling_max": "Sollwert Kühlen max"
         }
       }
+    },
+    "error": {
+      "min_above_max": "Das Minimum muss unter dem Maximum liegen."
+    }
+  },
+  "issues": {
+    "offline": {
+      "title": "Wärmepumpe nicht erreichbar",
+      "description": "Die Wärmepumpe unter {host} ist seit mehr als {minutes} Minuten nicht erreichbar (letzter Fehler: {error}). Bitte ihre WLAN-Verbindung prüfen; die Integration versucht es weiter und entfernt diesen Hinweis, sobald sie wieder da ist."
+    },
+    "implausible": {
+      "title": "Unplausible Werte der Wärmepumpe",
+      "description": "Die Wärmepumpe meldet Werte außerhalb des plausiblen Bereichs: {values}. Möglicherweise ist ein Fühler der Wärmepumpe defekt oder nicht angeschlossen."
     }
   }
 }

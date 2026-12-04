@@ -159,6 +159,32 @@ class FakeDeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(len(calls), 3, "query answer and both pushes still delivered")
         self.assertEqual(client.reconnects, 0)
 
+    async def test_manual_reconnect_is_immediate(self):
+        states: list[bool] = []
+        client = P.TuyaHeatPumpClient("127.0.0.1", KEY, lambda d: None, states.append, port=self.device.port)
+        await client.start()
+        self.assertTrue(await client.wait_connected(5))
+        self.assertIsNotNone(client.connected_since)
+        await client.reconnect()
+        for _ in range(100):
+            if states == [True, False, True]:
+                break
+            await asyncio.sleep(0.02)
+        await client.stop()
+        self.assertEqual(states[:3], [True, False, True], "no 5 s backoff after a manual reconnect")
+        self.assertEqual(client.reconnects, 1)
+
+    async def test_auth_error_callback_once(self):
+        calls: list[int] = []
+        client = P.TuyaHeatPumpClient("127.0.0.1", "fedcba9876543210", lambda d: None, port=self.device.port,
+                                      on_auth_error=lambda: calls.append(1))
+        with mock.patch.object(P, "BACKOFF_MAX", 0.05):
+            await client.start()
+            await asyncio.sleep(0.4)
+            await client.stop()
+        self.assertEqual(calls, [1], "reported once, not on every retry")
+        self.assertTrue(client.auth_failed)
+
     async def test_heartbeat(self):
         client = P.TuyaHeatPumpClient("127.0.0.1", KEY, lambda d: None, port=self.device.port)
         with mock.patch.object(P, "HEARTBEAT_INTERVAL", 0.05):
