@@ -308,7 +308,7 @@ class HeatPumpOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            for key, (lo, hi, _dlo, _dhi) in CONF_LIMITS.items():
+            for _key, (lo, hi, _dlo, _dhi) in CONF_LIMITS.items():
                 if user_input.get(lo) is not None and user_input.get(hi) is not None and user_input[lo] >= user_input[hi]:
                     errors[hi] = "min_above_max"
             if not errors:
