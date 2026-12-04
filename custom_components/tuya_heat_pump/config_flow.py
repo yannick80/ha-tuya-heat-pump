@@ -267,7 +267,7 @@ class HeatPumpOptionsFlow(OptionsFlow):
             {
                 vol.Optional(CONF_PRICE, description={"suggested_value": current}): NumberSelector(
                     NumberSelectorConfig(
-                        min=0, max=5, step=0.0001, mode=NumberSelectorMode.BOX,
+                        min=0, max=5, step="any", mode=NumberSelectorMode.BOX,
                         unit_of_measurement=f"{currency}/kWh",
                     )
                 ),

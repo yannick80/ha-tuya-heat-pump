@@ -97,11 +97,11 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _on_dps(self, dps: dict[str, Any]) -> None:
         self.dps.update(dps)
         self.values = decode_fields(self.dps)
+        self.dhw_active = is_dhw_run(self.dps, self.values)  # on every push, not only with DP 140
         if str(DP_STATUS_23) in dps:
             power = self.values.get("power_consumption")
             heat = self.values.get("heating_power")
             if power is not None and heat is not None:
-                self.dhw_active = is_dhw_run(self.dps, self.values)
                 self.energy.update(dt_util.now(), float(power), float(heat), self.dhw_active, self.price)
                 self._store.async_delay_save(self._stored, SAVE_DELAY)
         if str(DP_STATUS_1) in dps:
