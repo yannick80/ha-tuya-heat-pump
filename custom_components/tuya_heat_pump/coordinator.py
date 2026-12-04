@@ -1,4 +1,4 @@
-"""Connection to the heat pump, decoded values and the energy counters."""
+"""Connection to the heat pump, decoded values, energy and compressor cycle counters."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_DEVICE_ID, CONF_LOCAL_KEY, DOMAIN, SETUP_TIMEOUT, STORAGE_VERSION
-from .decode import DP_STATUS_23, PUSH_ONLY_DPS, decode_fields
+from .cycles import CycleCounter
+from .decode import DP_STATUS_1, DP_STATUS_23, PUSH_ONLY_DPS, decode_fields
 from .energy import EnergyAccumulator
 from .protocol import TuyaError, TuyaHeatPumpClient
 
@@ -36,6 +37,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.values: dict[str, Any] = {}
         self.connected = False
         self.energy = EnergyAccumulator()
+        self.cycles = CycleCounter()
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self._unsub_midnight = None
         self.client = TuyaHeatPumpClient(
@@ -47,8 +49,14 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_start(self) -> None:
-        self.energy = EnergyAccumulator.from_dict(await self._store.async_load())
-        self.energy.roll_day(dt_util.now())
+        stored = await self._store.async_load() or {}
+        if "energy" not in stored and "electric_total" in stored:
+            stored = {"energy": stored}  # store of 0.1.x: energy only
+        self.energy = EnergyAccumulator.from_dict(stored.get("energy"))
+        self.cycles = CycleCounter.from_dict(stored.get("cycles"))
+        now = dt_util.now()
+        self.energy.roll_day(now)
+        self.cycles.roll_day(now)
         await self.client.start()
         if not await self.client.wait_connected(SETUP_TIMEOUT):
             error = self.client.last_error or "timeout"
@@ -63,7 +71,10 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._unsub_midnight()
             self._unsub_midnight = None
         await self.client.stop()
-        await self._store.async_save(self.energy.to_dict())
+        await self._store.async_save(self._stored())
+
+    def _stored(self) -> dict[str, Any]:
+        return {"energy": self.energy.to_dict(), "cycles": self.cycles.to_dict()}
 
     async def _async_update_data(self) -> dict[str, Any]:
         # Only reached via homeassistant.update_entity; data arrives by push.
@@ -84,7 +95,12 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             heat = self.values.get("heating_power")
             if power is not None and heat is not None:
                 self.energy.update(dt_util.now(), float(power), float(heat))
-                self._store.async_delay_save(self.energy.to_dict, SAVE_DELAY)
+                self._store.async_delay_save(self._stored, SAVE_DELAY)
+        if str(DP_STATUS_1) in dps:
+            freq = self.values.get("compressor_frequency")
+            if freq is not None:
+                self.cycles.update(dt_util.now(), float(freq))
+                self._store.async_delay_save(self._stored, SAVE_DELAY)
         self.async_set_updated_data(self.values)
 
     @callback
@@ -92,11 +108,14 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.connected = connected
         if not connected:
             self.energy.mark_gap()
+            self.cycles.mark_gap()
             _LOGGER.debug("Heat pump disconnected: %s", self.client.last_error)
         self.async_update_listeners()
 
     @callback
     def _midnight(self, now: datetime) -> None:
-        if self.energy.roll_day(now):
-            self._store.async_delay_save(self.energy.to_dict, SAVE_DELAY)
+        rolled = self.energy.roll_day(now)
+        rolled = self.cycles.roll_day(now) or rolled
+        if rolled:
+            self._store.async_delay_save(self._stored, SAVE_DELAY)
             self.async_update_listeners()

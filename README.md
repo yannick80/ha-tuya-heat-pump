@@ -78,10 +78,30 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `sensor.heat_pump_electric_energy` / `_heat_energy` | kWh | integrated, total |
 | `sensor.heat_pump_electric_energy_today` / `_heat_energy_today` | kWh | reset at midnight |
 | `sensor.heat_pump_cop_today` / `_cop_since_setup` | | heat ÷ electric energy (from 0.1 kWh on) |
+| `sensor.heat_pump_compressor_starts` / `_compressor_starts_today` | | compressor starts, total and today |
+| `sensor.heat_pump_compressor_runtime` | h | compressor runtime, total |
+| `sensor.heat_pump_average_cycle_length_today` | min | mean length of the cycles that ended today |
 | `binary_sensor.heat_pump_fault` | | attribute `error_codes` |
 | diagnostics | | discharge/suction gas, evaporator, heat sink, low pressure and its saturation temperature, expansion valves, compressor current, DC bus voltage, fans, utility lock (EVU) and SG Ready signal |
 
 **How exact is the energy?** The heat pump reports power every few seconds; the integration counts each value until the next one arrives. Gaps longer than 5 minutes (heat pump offline, Home Assistant restart) are left out instead of guessed. That is close to, but not the same as, a calibrated meter.
+
+## Is the heat pump cycling?
+
+A start is counted when the compressor frequency goes from 0 to above 0; a stop shorter than one minute does not count as a new start. Starts and runtime are counters with long-term statistics, so Home Assistant keeps them per hour for good:
+
+```yaml
+type: statistics-graph
+title: Compressor starts per day
+chart_type: bar
+period: day
+days_to_show: 30
+stat_types: [change]
+entities:
+  - entity: sensor.heat_pump_compressor_starts
+```
+
+Many starts per hour and short cycles (as a rough guide: more than about 3 starts an hour or cycles under 10 minutes) mean the heat pump cycles; what is normal for your model is in the manufacturer's manual. After a restart a running compressor is not counted as a new start, and gaps (heat pump offline) add no runtime.
 
 ## Energy dashboard
 
