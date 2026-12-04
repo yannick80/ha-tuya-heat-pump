@@ -114,6 +114,51 @@ class FakeDeviceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(states, [True, False, True, False])
         self.assertEqual(self.device.connections, 2)
 
+    async def _states_after_trouble(self, trouble: str, **patches) -> list[bool]:
+        self.device.trouble = trouble
+        states: list[bool] = []
+        received: list[dict] = []
+        client = P.TuyaHeatPumpClient(
+            "127.0.0.1", KEY, received.append, states.append, port=self.device.port, push_dps=PUSH_ONLY_DPS
+        )
+        with mock.patch.multiple(P, BACKOFF_MIN=0.05, **patches):
+            await client.start()
+            for _ in range(200):
+                if states[-1:] == [True] and len(states) >= 3 and any("140" in d for d in received):
+                    break
+                await asyncio.sleep(0.02)
+            await client.stop()
+        self.assertGreaterEqual(client.reconnects, 1)
+        self.assertTrue(any("140" in d for d in received), "data after the reconnect")
+        return states
+
+    async def test_undecodable_frame_leads_to_a_reconnect_not_a_dead_client(self):
+        states = await self._states_after_trouble("garbage")
+        self.assertEqual(states[:3], [True, False, True])
+
+    async def test_reconnects_when_the_device_stops_pushing_data(self):
+        states = await self._states_after_trouble("silent", HEARTBEAT_INTERVAL=0.05, STALE_TIMEOUT=0.3)
+        self.assertEqual(states[:3], [True, False, True])
+
+    async def test_error_in_the_callback_does_not_stop_the_client(self):
+        calls: list[dict] = []
+
+        def broken(dps):
+            calls.append(dps)
+            raise RuntimeError("boom in Home Assistant")
+
+        client = P.TuyaHeatPumpClient("127.0.0.1", KEY, broken, port=self.device.port, push_dps=PUSH_ONLY_DPS)
+        await client.start()
+        await client.wait_connected(5)
+        for _ in range(100):
+            if len(calls) >= 3:
+                break
+            await asyncio.sleep(0.02)
+        self.assertTrue(client.connected)
+        await client.stop()
+        self.assertGreaterEqual(len(calls), 3, "query answer and both pushes still delivered")
+        self.assertEqual(client.reconnects, 0)
+
     async def test_heartbeat(self):
         client = P.TuyaHeatPumpClient("127.0.0.1", KEY, lambda d: None, port=self.device.port)
         with mock.patch.object(P, "HEARTBEAT_INTERVAL", 0.05):

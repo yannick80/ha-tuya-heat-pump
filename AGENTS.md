@@ -21,7 +21,8 @@ custom_components/tuya_heat_pump/
 tests/
   packets.py        real packets + the app's values at the same time
   fake_device.py    a 3.4 device on localhost (key exchange, query, pushes, control)
-  test_protocol.py  framing, HMAC, probe, client pushes/control/reconnect/heartbeat, wrong key
+  test_protocol.py  framing, HMAC, probe, client pushes/control/reconnect/heartbeat, wrong key,
+                    undecodable frame, silent device, failing callback
   test_decode.py    all values vs. the app, negatives, broken data, faults, device clock
   test_energy.py    integration, gaps, midnight, COP threshold, persistence
   test_cloud_discovery.py  signature vs. SDK formula, cloud client, broadcast decode, discover()
@@ -37,6 +38,7 @@ tools/live_check.py  run the pure modules against a real heat pump
 - **No secrets or personal data in the repo:** no local keys, real device IDs, IP addresses of users, names. Test packets contain measured values only.
 - **Raw packet layout is from observation** (app status page vs. packets). A new field needs the app value it was matched with in `tests/packets.py`.
 - **DP 101/102/140 come only as pushes** after `UPDATEDPS`; a DP query does not include them.
+- **The client loop never ends on its own:** every error except cancellation leads to a reconnect (auth errors with the long backoff). Errors in the `on_dps` callback are logged, not raised. A session with heartbeats but no data for `STALE_TIMEOUT` is reconnected. Each such case has a fake-device test (`trouble` modes).
 - **A wrong local key = connection reset during the key exchange** (the device accepts several correct connections at once), mapped to `TuyaAuthError` / `invalid_local_key`.
 - Translations: `strings.json` == `translations/en.json`; `de.json` has the same keys. Only the `{version}` placeholder is used.
 
