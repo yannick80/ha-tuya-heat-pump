@@ -73,7 +73,7 @@ class FakeHeatPump:
             _, cmd, finish = await self._read(reader, self.key)
             assert cmd == P.CMD_SESS_KEY_FINISH
             assert finish == hmac.new(self.key, remote, hashlib.sha256).digest()
-            session = P._ecb(self.key, bytes(a ^ b for a, b in zip(nonce, remote)), False)
+            session = P._ecb(self.key, bytes(a ^ b for a, b in zip(nonce, remote, strict=True)), False)
             while True:
                 seq, cmd, plain = await self._read(reader, session)
                 if cmd == P.CMD_DP_QUERY_NEW:

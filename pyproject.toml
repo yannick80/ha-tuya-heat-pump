@@ -10,7 +10,7 @@ ignore = ["E501"]
 # (local test runs on macOS), so no newer syntax upgrades there.
 [tool.ruff.lint.per-file-ignores]
 "custom_components/tuya_heat_pump/decode.py" = ["UP"]
-"custom_components/tuya_heat_pump/protocol.py" = ["UP"]
+"custom_components/tuya_heat_pump/protocol.py" = ["UP", "B905"]
 "custom_components/tuya_heat_pump/energy.py" = ["UP"]
 "custom_components/tuya_heat_pump/discovery.py" = ["UP"]
 "custom_components/tuya_heat_pump/cloud.py" = ["UP"]
