@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] – 2026-12-04
+
 - The connection to the heat pump no longer stops for good after an unexpected answer from the device or an error while handling its data. Until now the entities stayed unavailable until the integration was reloaded; now the integration reconnects by itself.
 - If the heat pump keeps the connection open but sends no values for 3 minutes, the integration reconnects.
 - Lost and restored connections are logged (warning / info), and the diagnostics show the number of reconnects.
