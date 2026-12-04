@@ -13,20 +13,13 @@ import pytest
 
 HAS_HA = importlib.util.find_spec("pytest_homeassistant_custom_component") is not None
 
-
-def _is_ha_test(request: pytest.FixtureRequest) -> bool:
-    return request.module.__name__.endswith("test_integration")
-
-
 if HAS_HA:
     import pytest_socket
 
     @pytest.fixture(autouse=True)
-    def ha_or_sockets(request: pytest.FixtureRequest):
-        """Custom integrations for HA tests, sockets for the pure tests."""
-        if _is_ha_test(request):
-            request.getfixturevalue("enable_custom_integrations")
-        else:
+    def auto_enable_custom_integrations(request: pytest.FixtureRequest, enable_custom_integrations):
+        """Enable custom integrations everywhere; sockets only for the pure tests."""
+        if not request.module.__name__.endswith("test_integration"):
             pytest_socket.enable_socket()
         yield
 
