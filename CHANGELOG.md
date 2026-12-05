@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.1] – 2026-12-05
+
 - The repair "heat pump not reachable" no longer appears 30 minutes after the integration was reloaded (e.g. after changing the options) while the heat pump is connected. A stale note of this kind disappears when the integration starts.
 
 ## [0.3.0] – 2026-12-04
