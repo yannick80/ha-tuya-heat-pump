@@ -87,6 +87,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._defrost_run: dict[str, Any] | None = None
         self._unsubs: list[Callable[[], None]] = []
         self._offline_timer: Callable[[], None] | None = None
+        self._stopping = False
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.client = TuyaHeatPumpClient(
             entry.data[CONF_HOST],
@@ -124,11 +125,14 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._unsubs.append(async_track_state_change_event(self.hass, [self.price_entity], self._price_changed))
 
     async def async_stop(self) -> None:
+        # Stopping closes the connection on purpose: that must not start the offline
+        # timer (it outlived the entry and raised a stale "not reachable" repair).
+        self._stopping = True
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        self._cancel_offline_timer()
         await self.client.stop()
+        self._cancel_offline_timer()
         await self._store.async_save(self._stored())
 
     def _stored(self) -> dict[str, Any]:
@@ -256,6 +260,8 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _on_connection(self, connected: bool) -> None:
         self.connected = connected
+        if self._stopping:
+            return
         if connected:
             self._cancel_offline_timer()
             ir.async_delete_issue(self.hass, DOMAIN, self._issue("offline"))
@@ -280,7 +286,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _offline_too_long(self, _now: datetime) -> None:
         self._offline_timer = None
-        if self.connected:
+        if self.connected or self._stopping:
             return
         ir.async_create_issue(
             self.hass, DOMAIN, self._issue("offline"),
