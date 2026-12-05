@@ -546,6 +546,36 @@ async def test_offline_and_implausible_repairs(hass: HomeAssistant, client_class
     assert registry.async_get_issue(DOMAIN, f"implausible_{entry.entry_id}") is None
 
 
+async def test_reload_leaves_no_offline_issue(hass: HomeAssistant, client_class, freezer) -> None:
+    """Regression: stopping the coordinator (reload after an options change) started an
+    offline timer that nobody cancelled; 30 min later the old instance raised the
+    "not reachable" repair although the new one was connected (last error "–")."""
+    from homeassistant.helpers import issue_registry as ir
+
+    entry = await setup_entry(hass)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert client_class.instances[-1].connected
+    freezer.tick(31 * 60)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"offline_{entry.entry_id}") is None
+
+
+async def test_stale_offline_issue_is_removed_on_start(hass: HomeAssistant, client_class) -> None:
+    """A repair left over from an older version disappears once the heat pump is connected."""
+    from homeassistant.helpers import issue_registry as ir
+
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump")
+    entry.add_to_hass(hass)
+    ir.async_create_issue(hass, DOMAIN, f"offline_{entry.entry_id}", is_fixable=False,
+                          severity=ir.IssueSeverity.WARNING, translation_key="offline",
+                          translation_placeholders={"host": "x", "minutes": "30", "error": "–"})
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"offline_{entry.entry_id}") is None
+
+
 async def test_rejected_key_starts_reauth(hass: HomeAssistant, client_class) -> None:
     client_class.key_rejected = True
     entry = await setup_entry(hass)

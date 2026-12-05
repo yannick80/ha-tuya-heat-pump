@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The repair "heat pump not reachable" no longer appears 30 minutes after the integration was reloaded (e.g. after changing the options) while the heat pump is connected. A stale note of this kind disappears when the integration starts.
+
 ## [0.3.0] – 2026-12-04
 
 - **Reauthentication:** when the heat pump rejects the local key, Home Assistant asks for the new one (or fetches it with the cloud project) instead of only logging an error.
