@@ -35,6 +35,8 @@ class CycleCounter:
     cycle_seconds_today: float = 0.0  # their summed length
     short_cycles_today: int = 0  # cycles shorter than short_run_seconds
     shortest_pause_today: Optional[float] = None  # seconds between a stop and the next start
+    dhw_runs_total: int = 0  # hot water runs (estimate), counted by the coordinator
+    dhw_runs_today: int = 0
     day: Optional[str] = None
     short_run_seconds: float = SHORT_RUN_SECONDS
     # live state, not persisted
@@ -57,6 +59,7 @@ class CycleCounter:
         self.cycle_seconds_today = 0.0
         self.short_cycles_today = 0
         self.shortest_pause_today = None
+        self.dhw_runs_today = 0
         return True
 
     def update(self, now: datetime, frequency: float) -> None:
@@ -116,6 +119,12 @@ class CycleCounter:
         self.cycle_start = None
         self.last_stop = end
 
+    def count_dhw_run(self, now: datetime) -> None:
+        """A hot water run was confirmed (it may start without a new compressor start)."""
+        self.roll_day(now)
+        self.dhw_runs_total += 1
+        self.dhw_runs_today += 1
+
     def starts_last_hour(self, now: datetime) -> int:
         return sum(1 for t in self.recent_starts if 0 <= (now - t).total_seconds() < 3600)
 
@@ -141,6 +150,8 @@ class CycleCounter:
             "cycle_seconds_today": self.cycle_seconds_today,
             "short_cycles_today": self.short_cycles_today,
             "shortest_pause_today": self.shortest_pause_today,
+            "dhw_runs_total": self.dhw_runs_total,
+            "dhw_runs_today": self.dhw_runs_today,
             "day": self.day,
         }
 
@@ -151,7 +162,7 @@ class CycleCounter:
             return c
         for name, kind in (("starts_total", int), ("runtime_total", float), ("starts_today", int),
                            ("runtime_today", float), ("cycles_today", int), ("cycle_seconds_today", float),
-                           ("short_cycles_today", int)):
+                           ("short_cycles_today", int), ("dhw_runs_total", int), ("dhw_runs_today", int)):
             try:
                 setattr(c, name, kind(data.get(name, 0)))
             except (TypeError, ValueError):

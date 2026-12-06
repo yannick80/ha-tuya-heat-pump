@@ -198,12 +198,23 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for listener in list(self._listeners_events):
             listener(event_type, data)
 
+    def _count_dhw_run(self, now: datetime) -> None:
+        run = self._dhw_run
+        if run and not run["counted"] and (now - run["start"]).total_seconds() >= MIN_DHW_RUN_SECONDS:
+            run["counted"] = True
+            self.cycles.count_dhw_run(now)
+
     def _track_runs(self, now: datetime) -> None:
         # hot water charge
         if self.dhw_active and self._dhw_run is None:
             self._dhw_run = {"start": now, "electric": self.energy.electric_dhw_total,
-                             "heat": self.energy.heat_dhw_total, "tank": self.values.get("dhw_temperature")}
-        elif not self.dhw_active and self._dhw_run is not None:
+                             "heat": self.energy.heat_dhw_total, "tank": self.values.get("dhw_temperature"),
+                             "counted": False}
+        elif self.dhw_active:
+            # counted once it lasted MIN_DHW_RUN_SECONDS, so the number shows during the run
+            self._count_dhw_run(now)
+        elif self._dhw_run is not None:
+            self._count_dhw_run(now)
             run, self._dhw_run = self._dhw_run, None
             seconds = (now - run["start"]).total_seconds()
             if seconds >= MIN_DHW_RUN_SECONDS:

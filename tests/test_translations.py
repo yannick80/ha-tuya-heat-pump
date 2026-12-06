@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent.parent / "custom_components" / "tuya_heat
 EXTRA_SENSORS = {
     "temperature_spread", "electric_energy", "heat_energy",
     "electric_energy_today", "heat_energy_today", "cop_today", "cop_total",
-    "compressor_starts", "compressor_starts_today", "compressor_runtime", "mean_cycle_today",
+    "compressor_starts", "compressor_starts_today", "dhw_runs", "dhw_runs_today", "compressor_runtime", "mean_cycle_today",
     "electric_energy_heating", "heat_energy_heating", "electric_energy_dhw", "heat_energy_dhw",
     "cop_heating_total", "cop_dhw_total", "energy_cost", "energy_cost_today",
     "defrosts", "defrosts_today", "defrost_time_today",
