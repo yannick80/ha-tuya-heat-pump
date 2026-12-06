@@ -133,3 +133,18 @@ class CycleMetricsTest(unittest.TestCase):
         r = CycleCounter.from_dict(c.to_dict())
         self.assertEqual((r.short_cycles_today, r.shortest_pause_today), (c.short_cycles_today, c.shortest_pause_today))
         self.assertIsNone(CycleCounter.from_dict({"shortest_pause_today": "x"}).shortest_pause_today)
+
+
+class DhwRunCountTest(unittest.TestCase):
+    def test_counted_per_day_and_kept(self):
+        c = CycleCounter()
+        c.count_dhw_run(datetime(2026, 12, 5, 7, 0))
+        c.count_dhw_run(datetime(2026, 12, 5, 19, 0))
+        self.assertEqual((c.dhw_runs_today, c.dhw_runs_total), (2, 2))
+        r = CycleCounter.from_dict(c.to_dict())
+        self.assertEqual((r.dhw_runs_today, r.dhw_runs_total, r.day), (2, 2, "2026-12-05"))
+        c.count_dhw_run(datetime(2026, 12, 6, 6, 30))  # first run of a new day
+        self.assertEqual((c.dhw_runs_today, c.dhw_runs_total), (1, 3))
+        c.roll_day(datetime(2026, 12, 7))
+        self.assertEqual((c.dhw_runs_today, c.dhw_runs_total), (0, 3))
+        self.assertEqual(CycleCounter.from_dict({"starts_total": 4}).dhw_runs_total, 0, "store of 0.3")

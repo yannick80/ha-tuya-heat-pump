@@ -689,6 +689,32 @@ async def test_hot_water_and_defrost_events(hass: HomeAssistant, client_class, f
     assert defrost.attributes["duration_min"] >= 1.5
 
 
+async def test_hot_water_runs_are_counted(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))
+
+    def runs() -> str:
+        return hass.states.get("sensor.heat_pump_hot_water_runs_today").state
+
+    for _ in range(3):  # 30 s blip: no run
+        client.push({"101": status(flow=52, tank=46)})
+        freezer.tick(10)
+    client.push({"101": status(flow=38, tank=46)})
+    freezer.tick(10)
+    await hass.async_block_till_done()
+    assert runs() == "0"
+    for _ in range(9):  # a real run: counted once it lasted a minute, while it still runs
+        client.push({"101": status(flow=52, tank=47)})
+        freezer.tick(10)
+    await hass.async_block_till_done()
+    assert runs() == "1"
+    client.push({"101": status(flow=38, tank=50)})
+    await hass.async_block_till_done()
+    assert runs() == "1", "not counted again when it ends"
+    assert hass.states.get("sensor.heat_pump_hot_water_runs").state == "1"
+
+
 async def test_options_limits_and_price_sensor(hass: HomeAssistant, client_class, freezer) -> None:
     hass.states.async_set("sensor.tariff", "30", {"unit_of_measurement": "ct/kWh"})
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump",

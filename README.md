@@ -79,6 +79,7 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `sensor.heat_pump_electric_energy_today` / `_heat_energy_today` | kWh | reset at midnight |
 | `sensor.heat_pump_cop_today` / `_cop_since_setup` | | heat ÷ electric energy (from 0.1 kWh on) |
 | `sensor.heat_pump_compressor_starts` / `_compressor_starts_today` | | compressor starts, total and today |
+| `sensor.heat_pump_hot_water_runs` / `_hot_water_runs_today` | | hot water runs (estimate, at least 1 minute), total and today; a run may begin without a new compressor start |
 | `sensor.heat_pump_compressor_runtime` | h | compressor runtime, total |
 | `sensor.heat_pump_average_cycle_length_today` | min | mean length of the cycles that ended today |
 | `sensor.heat_pump_electric_energy_heating` / `_heat_energy_heating` | kWh | heating only (total − hot water) |

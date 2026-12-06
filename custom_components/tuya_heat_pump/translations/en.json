@@ -190,6 +190,12 @@
       "compressor_starts_today": {
         "name": "Compressor starts today"
       },
+      "dhw_runs": {
+        "name": "Hot water runs"
+      },
+      "dhw_runs_today": {
+        "name": "Hot water runs today"
+      },
       "compressor_runtime": {
         "name": "Compressor runtime"
       },

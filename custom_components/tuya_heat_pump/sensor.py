@@ -271,6 +271,20 @@ SENSORS: tuple[HeatPumpSensorDescription, ...] = (
         always_available=True,
     ),
     HeatPumpSensorDescription(
+        key="dhw_runs",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:water-boiler",
+        value_fn=lambda c: c.cycles.dhw_runs_total,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
+        key="dhw_runs_today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:water-boiler",
+        value_fn=lambda c: c.cycles.dhw_runs_today,
+        always_available=True,
+    ),
+    HeatPumpSensorDescription(
         key="compressor_runtime",
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -383,6 +397,7 @@ _INTEGRATED = "power_consumption, integrated"
 _HEAT = "heating_power (calculated by the heat pump), integrated"
 _RATIO = "heat energy ÷ electric energy"
 _CYCLES = "compressor_frequency"
+_DHW_RUN = "hot water run (estimate) lasting at least 1 minute"
 _DEFROST = "compressor_frequency, fan_1_speed, flow/return temperature, heating_power"
 DERIVED_FROM: dict[str, str] = {
     "temperature_spread": "flow_temperature − return_temperature",
@@ -397,10 +412,11 @@ DERIVED_FROM: dict[str, str] = {
     "compressor_starts": _CYCLES, "compressor_starts_today": _CYCLES, "compressor_runtime": _CYCLES,
     "mean_cycle_today": _CYCLES, "short_cycles_today": _CYCLES, "shortest_pause_today": _CYCLES,
     "starts_last_hour": _CYCLES,
+    "dhw_runs": _DHW_RUN, "dhw_runs_today": _DHW_RUN,
 }
 ESTIMATED = {
     "electric_energy_dhw", "heat_energy_dhw", "electric_energy_heating", "heat_energy_heating", "cop_heating_total",
-    "cop_dhw_total", "defrosts", "defrosts_today", "defrost_time_today",
+    "cop_dhw_total", "defrosts", "defrosts_today", "defrost_time_today", "dhw_runs", "dhw_runs_today",
 }
 
 
