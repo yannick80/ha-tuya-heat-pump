@@ -10,6 +10,7 @@ index was matched against the status page of the Smart Life app.
 from __future__ import annotations
 
 import base64
+import math
 import binascii
 import struct
 from dataclasses import dataclass
@@ -141,13 +142,37 @@ def active_faults(dps: Dict[str, Any]) -> List[str]:
 DHW_MARGIN = 4
 
 
-def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float]) -> bool:
+def effective_heat_kw(values: Dict[str, float]) -> Optional[float]:
+    """Heat given to the water (kW), signed.
+
+    The device reports |ΔT| × flow. While the flow is colder than the return
+    (defrost: the unit takes heat back from the water) that heat counts
+    negative; without the compressor there is no heat (the reported value is
+    the noise of a small ΔT while the pump runs).
+    """
+    heat = values.get("heating_power")
+    if heat is None:
+        return None
+    freq = values.get("compressor_frequency")
+    if freq is not None and freq <= 0:
+        return 0.0
+    flow, ret = values.get("flow_temperature"), values.get("return_temperature")
+    if flow is not None and ret is not None and flow < ret:
+        return -abs(heat)
+    return heat
+
+
+def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float], heating_flow: Optional[float] = None) -> bool:
     """Is the compressor heating the hot water tank right now? (estimate)
 
     The device does not say which circuit it serves. In a hot water mode a run
-    counts as hot water when the flow is at least the tank temperature − 2 K
-    and more than ``DHW_MARGIN`` above the heating setpoint; in the pure hot
-    water mode every run is one.
+    counts as hot water when
+    - the water flow is below ``VALVE_RATIO`` × the usual heating flow
+      (``heating_flow``, see ``FlowReference``): the 3-way valve to the tank
+      adds resistance, the flow drops at once (measured 1.05 vs 1.7 m³/h), or
+    - the flow temperature is at least the tank temperature − 2 K and more
+      than ``DHW_MARGIN`` above the heating setpoint (late with a cold tank);
+    in the pure hot water mode every run is one.
     """
     mode = dps.get(str(DP_WORK_MODE))
     freq = values.get("compressor_frequency")
@@ -155,8 +180,63 @@ def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float]) -> bool:
         return False
     if mode == "wth":
         return True
+    water = values.get("water_flow")
+    if heating_flow and water is not None and MIN_PUMP_FLOW < water < VALVE_RATIO * heating_flow:
+        return True
     flow, tank = values.get("flow_temperature"), values.get("dhw_temperature")
     setpoint = dps.get(str(DP_HEATING_SETPOINT))
     if flow is None or tank is None or not isinstance(setpoint, (int, float)):
         return False
     return flow >= tank - 2 and flow > setpoint + DHW_MARGIN
+
+
+VALVE_RATIO = 0.8  # below this share of the heating flow the valve is on the tank
+MIN_PUMP_FLOW = 0.3  # m³/h; below it the pump stands
+FLOW_REF_MINUTES = 30.0  # time constant of the moving average
+FLOW_REF_RESET_HOURS = 6.0  # no flow in heating position for this long: start anew
+
+
+@dataclass
+class FlowReference:
+    """The usual water flow in heating position: a moving average of the flows
+    that are at least ``VALVE_RATIO`` of it.
+
+    Hot water runs (lower flow), pump stops and single outliers do not move it;
+    a pump turned up or down a little is followed within an hour or two. If no
+    flow has been in heating position for ``FLOW_REF_RESET_HOURS`` (pump turned
+    down a lot) it starts anew from the current flow.
+    """
+
+    value: Optional[float] = None
+    last: Optional[datetime] = None  # last flow taken into the average
+
+    def update(self, now: datetime, flow: Optional[float]) -> None:
+        if flow is None or flow <= MIN_PUMP_FLOW:
+            return
+        if self.value is None or self.last is None:
+            self.value, self.last = flow, now
+            return
+        seconds = (now - self.last).total_seconds()
+        if flow >= VALVE_RATIO * self.value:
+            step = min(max(seconds, 0.0), 10.0)  # one sample counts at most 10 s (pushes every 3–8 s)
+            self.value += (1 - math.exp(-step / (FLOW_REF_MINUTES * 60))) * (flow - self.value)
+            self.last = now
+        elif seconds > FLOW_REF_RESET_HOURS * 3600:
+            self.value, self.last = flow, now
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"value": self.value, "last": self.last.isoformat() if self.last else None}
+
+    @classmethod
+    def from_dict(cls, data: Optional[Dict[str, Any]]) -> "FlowReference":
+        ref = cls()
+        if not data:
+            return ref
+        value, last = data.get("value"), data.get("last")
+        if isinstance(value, (int, float)) and value > MIN_PUMP_FLOW:
+            ref.value = float(value)
+            try:
+                ref.last = datetime.fromisoformat(last) if isinstance(last, str) else None
+            except ValueError:
+                ref.value = None
+        return ref

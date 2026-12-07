@@ -6,6 +6,10 @@ The device reports power (W) and heating power (kW) every few seconds but no
 energy counters, so energy is integrated here (left Riemann sum: the previous
 value counts until the next one arrives). Gaps longer than ``MAX_GAP`` (lost
 connection, restart) are not filled in.
+
+Heat comes in signed (see ``decode.effective_heat_kw``): heat taken back from
+the water during a defrost is kept as ``heat_deficit`` and subtracted from the
+following heat, so the counters never fall.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ STORED = (
     "electric_total", "heat_total", "electric_today", "heat_today",
     "electric_dhw_total", "heat_dhw_total", "electric_dhw_today", "heat_dhw_today",
     "electric_standby_total", "electric_standby_today",
-    "cost_total", "cost_today",
+    "cost_total", "cost_today", "heat_deficit",
 )
 
 
@@ -48,6 +52,9 @@ class EnergyAccumulator:
     electric_standby_today: float = 0.0
     cost_total: float = 0.0  # in the configured currency
     cost_today: float = 0.0
+    # heat taken back from the water (defrost), paid back from the next heat:
+    # the counters only rise, as Home Assistant's total_increasing statistics need
+    heat_deficit: float = 0.0
     day: Optional[str] = None  # ISO date the "today" values belong to
     last_time: Optional[datetime] = None
     last_power_w: float = 0.0
@@ -84,7 +91,7 @@ class EnergyAccumulator:
             seconds = (now - self.last_time).total_seconds()
             if 0 < seconds <= MAX_GAP_SECONDS:
                 hours = seconds / 3600
-                self._add(now, max(self.last_power_w, 0) / 1000 * hours, max(self.last_heat_kw, 0) * hours)
+                self._add(now, max(self.last_power_w, 0) / 1000 * hours, self.last_heat_kw * hours)
         self.roll_day(now)
         self.last_time = now
         self.last_power_w = power_w
@@ -99,6 +106,13 @@ class EnergyAccumulator:
 
     def _add(self, now: datetime, electric: float, heat: float) -> None:
         self.roll_day(now)
+        if heat < 0:
+            self.heat_deficit += -heat
+            heat = 0.0
+        elif self.heat_deficit > 0:
+            paid = min(heat, self.heat_deficit)
+            self.heat_deficit -= paid
+            heat -= paid
         self.electric_total += electric
         self.heat_total += heat
         self.electric_today += electric

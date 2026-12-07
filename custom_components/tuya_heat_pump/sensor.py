@@ -394,7 +394,10 @@ SENSORS: tuple[HeatPumpSensorDescription, ...] = (
 
 # Where calculated values come from (shown as attribute "derived_from")
 _INTEGRATED = "power_consumption, integrated"
-_HEAT = "heating_power (calculated by the heat pump), integrated"
+_HEAT = (
+    "heating_power (calculated by the heat pump), integrated; negative while the flow is colder than the return"
+    " (defrost), 0 with the compressor off"
+)
 _RATIO = "heat energy ÷ electric energy"
 _CYCLES = "compressor_frequency"
 _DHW_RUN = "hot water run (estimate) lasting at least 1 minute"

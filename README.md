@@ -110,6 +110,8 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 
 **How exact is the energy?** The heat pump reports power every few seconds; the integration counts each value until the next one arrives. Gaps longer than 5 minutes (heat pump offline, Home Assistant restart) are left out instead of guessed. That is close to, but not the same as, a calibrated meter.
 
+**Heat while defrosting.** The heat pump reports its heat output as |flow − return| × water flow, always positive. While the flow is colder than the return (defrost: heat is taken back from the heating water) the integration counts that heat as negative, and without the compressor as none (the reported value is then the noise of a small temperature difference while the pump runs). Heat taken back is subtracted from the following heat, so the counters only rise, as Home Assistant's statistics need. With small spreads (2–3 K) and temperatures in whole degrees, heat and COP are still only good to about ±10 %.
+
 ## Is the heat pump cycling?
 
 A start is counted when the compressor frequency goes from 0 to above 0; a stop shorter than one minute does not count as a new start. Starts and runtime are counters with long-term statistics, so Home Assistant keeps them per hour for good:
@@ -129,7 +131,7 @@ Many starts per hour and short cycles (as a rough guide: more than about 3 start
 
 ## Hot water and heating apart
 
-Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the flow is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
+Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the **water flow** drops below 80 % of its usual value in heating position (the 3-way valve to the tank adds resistance, e.g. 1.05 instead of 1.7 m³/h; the usual value is learned), or when the flow temperature is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). The water flow reacts at once, also after a long shower when the tank is cold. `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
 
 ## Options
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-from custom_components.tuya_heat_pump.decode import is_dhw_run
+from custom_components.tuya_heat_pump.decode import FlowReference, effective_heat_kw, is_dhw_run
 from custom_components.tuya_heat_pump.defrost import DefrostDetector, looks_like_defrost
 from custom_components.tuya_heat_pump.energy import EnergyAccumulator, price_per_kwh
 
@@ -23,6 +23,49 @@ class DhwRunTest(unittest.TestCase):
         self.assertFalse(is_dhw_run({"5": "heat", "111": 36}, {**HEATING, "flow_temperature": 55}))
         self.assertFalse(is_dhw_run(dps, {**HEATING, "flow_temperature": 52, "compressor_frequency": 0}))
         self.assertFalse(is_dhw_run({"5": "wth_heat"}, {**HEATING, "flow_temperature": 52}), "setpoint unknown")
+
+
+class DhwFromWaterFlowTest(unittest.TestCase):
+    """The 3-way valve to the tank lowers the water flow (measured: 1.05 vs 1.7 m³/h)."""
+
+    def test_valve_position_wins_over_the_temperature_rule(self):
+        dps = {"5": "wth_heat", "111": 37}
+        cold_tank = {**HEATING, "flow_temperature": 39, "dhw_temperature": 34, "water_flow": 1.06}
+        self.assertFalse(is_dhw_run(dps, cold_tank), "old rule: flow not 4 K above the setpoint yet")
+        self.assertTrue(is_dhw_run(dps, cold_tank, heating_flow=1.7), "valve on the tank")
+        self.assertFalse(is_dhw_run(dps, {**HEATING, "water_flow": 1.68}, heating_flow=1.7))
+        self.assertFalse(is_dhw_run(dps, {**cold_tank, "compressor_frequency": 0}, heating_flow=1.7))
+        self.assertFalse(is_dhw_run({"5": "heat", "111": 37}, cold_tank, heating_flow=1.7), "no hot water mode")
+        self.assertFalse(is_dhw_run(dps, {**cold_tank, "water_flow": 0.0}, heating_flow=1.7), "pump off")
+        hot = {**HEATING, "flow_temperature": 52, "dhw_temperature": 47, "water_flow": 1.7}
+        self.assertTrue(is_dhw_run(dps, hot, heating_flow=1.7), "temperature rule still counts")
+
+    def feed(self, ref, start, minutes, flow, step=5):
+        t = start
+        for _ in range(int(minutes * 60 / step)):
+            ref.update(t, flow)
+            t += timedelta(seconds=step)
+        return t
+
+    def test_reference_follows_the_heating_flow(self):
+        ref = FlowReference()
+        self.assertIsNone(ref.value)
+        t = self.feed(ref, T0, 20, 1.05)  # starts during a hot water run
+        t = self.feed(ref, t, 180, 1.7)
+        self.assertAlmostEqual(ref.value, 1.7, delta=0.02)
+        t = self.feed(ref, t, 40, 1.05)
+        self.assertAlmostEqual(ref.value, 1.7, delta=0.02, msg="a hot water run does not pull it down")
+        ref.update(t, 2.5)  # single outlier
+        ref.update(t + timedelta(seconds=5), 0.0)  # pump off
+        self.assertAlmostEqual(ref.value, 1.7, delta=0.02)
+        t = self.feed(ref, t + timedelta(seconds=10), 180, 1.45)  # pump turned down a little
+        self.assertAlmostEqual(ref.value, 1.45, delta=0.03)
+        t = self.feed(ref, t, 7 * 60, 1.1, step=60)  # turned down a lot: anew after 6 h
+        self.assertAlmostEqual(ref.value, 1.1, delta=0.03)
+        r = FlowReference.from_dict(ref.to_dict())
+        self.assertEqual((r.value, r.last), (ref.value, ref.last))
+        self.assertIsNone(FlowReference.from_dict({"value": "x"}).value)
+        self.assertIsNone(FlowReference.from_dict(None).value)
 
 
 class SplitCostTest(unittest.TestCase):
@@ -102,6 +145,42 @@ class StandbyPriceTest(unittest.TestCase):
         acc.update(T0, 1000, 3, price=-0.10)
         acc.update(T0 + timedelta(minutes=3), 1000, 3, price=0.30)  # 0.05 kWh at −0.10
         self.assertAlmostEqual(acc.cost_total, -0.005)
+
+
+class DefrostHeatTest(unittest.TestCase):
+    """The device reports |ΔT| × flow: during a defrost (flow colder than return) that is heat taken back."""
+
+    def test_effective_heat(self):
+        self.assertEqual(effective_heat_kw(HEATING), 5.0)
+        self.assertEqual(effective_heat_kw({**HEATING, "flow_temperature": 30, "return_temperature": 36,
+                                            "heating_power": 12.4}), -12.4)
+        self.assertEqual(effective_heat_kw({**HEATING, "compressor_frequency": 0, "heating_power": 0.8}), 0.0,
+                         "no heat without the compressor (noise of a small ΔT while the pump runs)")
+        self.assertIsNone(effective_heat_kw({**HEATING, "heating_power": None}))
+        self.assertEqual(effective_heat_kw({"compressor_frequency": 40, "heating_power": 4.0}), 4.0, "temps unknown")
+
+    def test_defrost_heat_is_paid_back_and_counters_never_fall(self):
+        acc = EnergyAccumulator()
+        t = T0
+        seen = []
+        for heat, seconds in ((5.0, 3600), (-12.0, 180), (5.0, 3600)):
+            for _ in range(0, seconds, 10):
+                acc.update(t, 2000, heat, running=True)
+                seen.append(acc.heat_total)
+                t += timedelta(seconds=10)
+        acc.update(t, 0, 0, running=False)
+        self.assertAlmostEqual(acc.heat_total, 10.0 - 0.6, places=6)
+        self.assertAlmostEqual(acc.heat_today, 10.0 - 0.6, places=6)
+        self.assertEqual(seen, sorted(seen), "total increasing for Home Assistant's statistics")
+        self.assertAlmostEqual(acc.heat_deficit, 0.0)
+
+    def test_deficit_is_stored(self):
+        acc = EnergyAccumulator()
+        acc.update(T0, 2000, -12.0)
+        acc.update(T0 + timedelta(minutes=3), 2000, 5.0)
+        self.assertAlmostEqual(acc.heat_deficit, 0.6)
+        self.assertAlmostEqual(EnergyAccumulator.from_dict(acc.to_dict()).heat_deficit, 0.6)
+        self.assertEqual(EnergyAccumulator.from_dict({"heat_total": 3.0}).heat_deficit, 0.0, "store of 0.4")
 
 
 class DefrostTest(unittest.TestCase):

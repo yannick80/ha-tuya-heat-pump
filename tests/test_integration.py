@@ -34,7 +34,7 @@ from custom_components.tuya_heat_pump.const import (
 )
 from custom_components.tuya_heat_pump.protocol import TuyaAuthError
 
-from .packets import DP101, DP101_WORDS, DP140, QUERY_DPS, pack
+from .packets import DP101, DP101_WORDS, DP140, DP140_WORDS, QUERY_DPS, pack
 
 DEVICE_ID = "bf0000000000000000test"
 KEY = "0123456789abcdef"
@@ -713,6 +713,40 @@ async def test_hot_water_runs_are_counted(hass: HomeAssistant, client_class, fre
     await hass.async_block_till_done()
     assert runs() == "1", "not counted again when it ends"
     assert hass.states.get("sensor.heat_pump_hot_water_runs").state == "1"
+
+
+def dp140(flow: int = 171, heat: int = 43) -> str:
+    words = list(DP140_WORDS)
+    words[0], words[1] = heat, flow
+    return pack(words)
+
+
+async def test_hot_water_run_from_the_water_flow(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))  # wth_heat, heating setpoint 36
+    for _ in range(6):  # heating: the usual flow is learned
+        client.push({"101": status(flow=38), "140": dp140(171)})
+        freezer.tick(10)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heat_pump_hot_water_run").state == "off"
+    # after a long shower: cold tank, flow temperature still low, but the valve is on the tank
+    client.push({"101": status(flow=39, tank=34), "140": dp140(105)})
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.heat_pump_hot_water_run").state == "on"
+
+
+async def test_defrost_heat_is_subtracted(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))
+    for flow, ret, heat, seconds in ((38, 36, 50, 360), (30, 36, 120, 60), (38, 36, 50, 360)):
+        for _ in range(0, seconds, 10):  # 6 min at 5 kW, 1 min defrost (12 kW back), 6 min at 5 kW
+            client.push({"101": status(flow=flow, **{"return": ret}), "140": dp140(heat=heat)})
+            freezer.tick(10)
+    client.push({"101": status(freq=0), "140": dp140(heat=0)})
+    await hass.async_block_till_done()
+    assert abs(float(hass.states.get("sensor.heat_pump_heat_energy").state) - (1.0 - 0.2)) < 0.01
 
 
 async def test_options_limits_and_price_sensor(hass: HomeAssistant, client_class, freezer) -> None:
