@@ -39,7 +39,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .cycles import CycleCounter
-from .decode import DP_STATUS_1, DP_STATUS_23, PUSH_ONLY_DPS, decode_fields, is_dhw_run
+from .decode import DP_STATUS_1, DP_STATUS_23, PUSH_ONLY_DPS, FlowReference, decode_fields, effective_heat_kw, is_dhw_run
 from .defrost import DefrostDetector
 from .energy import EnergyAccumulator, price_per_kwh
 from .protocol import TuyaError, TuyaHeatPumpClient
@@ -69,6 +69,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.energy = EnergyAccumulator()
         self.cycles = CycleCounter()
         self.defrost = DefrostDetector()
+        self.flow_ref = FlowReference()  # usual water flow in heating position
         self.dhw_active = False
         self.compressor_on = False
         self.compressor_on_since: datetime | None = None
@@ -108,6 +109,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycles = CycleCounter.from_dict(stored.get("cycles"))
         self.cycles.short_run_seconds = self.short_run_minutes * 60
         self.defrost = DefrostDetector.from_dict(stored.get("defrost"))
+        self.flow_ref = FlowReference.from_dict(stored.get("flow_ref"))
         now = dt_util.now()
         self.energy.roll_day(now)
         self.cycles.roll_day(now)
@@ -136,7 +138,8 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._store.async_save(self._stored())
 
     def _stored(self) -> dict[str, Any]:
-        return {"energy": self.energy.to_dict(), "cycles": self.cycles.to_dict(), "defrost": self.defrost.to_dict()}
+        return {"energy": self.energy.to_dict(), "cycles": self.cycles.to_dict(), "defrost": self.defrost.to_dict(),
+                "flow_ref": self.flow_ref.to_dict()}
 
     async def _async_update_data(self) -> dict[str, Any]:
         # Only reached via homeassistant.update_entity; data arrives by push.
@@ -247,7 +250,9 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         now = dt_util.now()
         self.dps.update(dps)
         self.values = decode_fields(self.dps)
-        self.dhw_active = is_dhw_run(self.dps, self.values)  # on every push, not only with DP 140
+        self.flow_ref.update(now, self.values.get("water_flow"))
+        # on every push, not only with DP 140
+        self.dhw_active = is_dhw_run(self.dps, self.values, heating_flow=self.flow_ref.value)
         freq = self.values.get("compressor_frequency")
         if freq is not None:
             on = freq > 0
@@ -256,7 +261,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.compressor_on = on
         if str(DP_STATUS_23) in dps:
             power = self.values.get("power_consumption")
-            heat = self.values.get("heating_power")
+            heat = effective_heat_kw(self.values)  # negative while defrosting
             if power is not None and heat is not None:
                 self.energy.update(now, float(power), float(heat), self.dhw_active, self.price, self.compressor_on)
                 self._store.async_delay_save(self._stored, SAVE_DELAY)

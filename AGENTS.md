@@ -52,7 +52,8 @@ blueprints/automation/tuya_heat_pump/  PV hot water boost, fault, offline, start
 - **Never switch the heat pump off as a side effect:** climate OFF with hot water active → work mode "wth"; water heater OFF only when heating/cooling remains.
 - **Stopping is not going offline:** `async_stop` sets `_stopping` before closing the client, so the intended disconnect starts no offline timer; the timer is cancelled after the client is closed (test: reload leaves no offline issue).
 - **The COP is gated** (compressor on ≥ 2 min, not defrosting, heat ≥ 0.3 kW); a gated sensor is *unknown*, not unavailable (`unknown_when_none`).
-- **Estimates are labelled as such** (hot water run, defrost) in README and docstrings; the hot water rule must match the dashboard card's.
+- **Estimates are labelled as such** (hot water run, defrost) in README and docstrings; the dashboard card uses the integration's `dhw_run` sensor (its own temperature rule is only a fallback for integrations before 0.2.0).
+- **Heat is signed** (`decode.effective_heat_kw`): negative while flow < return (defrost), 0 with the compressor off; `EnergyAccumulator` pays it back from later heat (`heat_deficit`) so total_increasing counters never fall.
 - **Blueprints** are validated in `test_integration.py` (HA schema, every `!input` declared and used, `source_url` matches the file).
 - Translations: `strings.json` == `translations/en.json`; `de.json` has the same keys. Placeholders: `{version}`, and in issues `{host}`, `{minutes}`, `{error}`, `{values}`.
 
