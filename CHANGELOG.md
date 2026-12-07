@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] – 2026-12-07
+
 - Fix: heat taken back from the heating water while defrosting was counted as heat produced (the device reports |ΔT| × flow, always positive), and the noise while the compressor stands still counted as heat. Now defrost heat counts negative and is subtracted from the following heat (counters still only rise), and there is no heat without the compressor. On two days around 0–4 °C this lowered heat by 15–25 % and the COP accordingly. Totals counted so far are not recalculated.
 - Hot water runs are recognised from the water flow: the 3-way valve to the tank lowers it at once (learned reference, below 80 % = tank). The temperature rule stays as second criterion. Runs after a long shower are no longer counted as heating for the first minutes.
 
