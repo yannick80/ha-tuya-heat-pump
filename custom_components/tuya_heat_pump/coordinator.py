@@ -43,6 +43,7 @@ from .cycles import CycleCounter
 from .decode import (
     DP_STATUS_1,
     DP_STATUS_23,
+    DP_WORK_MODE,
     PUSH_ONLY_DPS,
     CorruptFilter,
     FlowReference,
@@ -183,6 +184,9 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def has_price(self) -> bool:
         return self.price_entity is not None or self._fixed_price is not None
 
+    def _heat_kw(self) -> float | None:
+        return effective_heat_kw(self.values, self.dps.get(str(DP_WORK_MODE)))
+
     def cop_state(self) -> tuple[float | None, str]:
         """Instantaneous COP only while the compressor runs steadily, with the reason otherwise."""
         cop = self.values.get("cop")
@@ -192,7 +196,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None, "defrosting"
         if self.compressor_on_since and (dt_util.now() - self.compressor_on_since).total_seconds() < COP_WARMUP_SECONDS:
             return None, "starting"
-        heat = effective_heat_kw(self.values)  # negative while the flow is colder than the return
+        heat = self._heat_kw()  # negative while the flow is colder than the return
         if heat is None or heat < COP_MIN_HEAT_KW or cop is None or cop <= 0:
             return None, "low_output"
         if cop > COP_MAX:
@@ -282,7 +286,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.compressor_on = on
         if str(DP_STATUS_23) in dps:
             power = self.values.get("power_consumption")
-            heat = effective_heat_kw(self.values)  # negative while defrosting
+            heat = self._heat_kw()  # negative while defrosting
             if power is not None and heat is not None:
                 self.energy.update(now, float(power), float(heat), self.dhw_active, self.price, self.compressor_on)
                 self._store.async_delay_save(self._stored, SAVE_DELAY)

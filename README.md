@@ -110,7 +110,7 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 
 **How exact is the energy?** The heat pump reports power every few seconds; the integration counts each value until the next one arrives. Gaps longer than 5 minutes (heat pump offline, Home Assistant restart) are left out instead of guessed. That is close to, but not the same as, a calibrated meter.
 
-**Heat while defrosting.** The heat pump reports its heat output as |flow − return| × water flow, always positive. While the flow is colder than the return (defrost: heat is taken back from the heating water) the integration counts that heat as negative, and without the compressor as none (the reported value is then the noise of a small temperature difference while the pump runs). Heat taken back is subtracted from the following heat, so the counters only rise, as Home Assistant's statistics need. With small spreads (2–3 K) and temperatures in whole degrees, heat and COP are still only good to about ±10 %.
+**Heat while defrosting.** The heat pump reports its heat output as |flow − return| × water flow, always positive. While the flow is colder than the return (defrost: heat is taken back from the heating water) the integration counts that heat as negative, and without the compressor as none (the reported value is then the noise of a small temperature difference while the pump runs). Heat taken back is subtracted from the following heat, so the counters only rise, as Home Assistant's statistics need. In the cooling modes the flow is colder on purpose; the cooling output then counts as it is reported. With small spreads (2–3 K) and temperatures in whole degrees, heat and COP are still only good to about ±10 %.
 
 ## Is the heat pump cycling?
 

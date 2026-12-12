@@ -785,6 +785,18 @@ async def test_defrost_heat_is_subtracted(hass: HomeAssistant, client_class, fre
     assert abs(float(hass.states.get("sensor.heat_pump_heat_energy").state) - (1.0 - 0.2)) < 0.01
 
 
+async def test_cooling_output_counts_and_has_a_cop(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push({**QUERY_DPS, "5": "cool"})
+    for _ in range(37):  # 6 min at 5 kW, flow colder than return on purpose
+        client.push({"101": status(flow=12, **{"return": 17}), "140": dp140(heat=50)})
+        freezer.tick(10)
+    await hass.async_block_till_done()
+    assert abs(float(hass.states.get("sensor.heat_pump_heat_energy").state) - 0.5) < 0.01
+    assert float(hass.states.get("sensor.heat_pump_cop").state) == 3.3
+
+
 async def test_options_limits_and_price_sensor(hass: HomeAssistant, client_class, freezer) -> None:
     hass.states.async_set("sensor.tariff", "30", {"unit_of_measurement": "ct/kWh"})
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, unique_id=DEVICE_ID, title="Heat pump",

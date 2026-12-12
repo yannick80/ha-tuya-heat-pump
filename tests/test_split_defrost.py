@@ -166,6 +166,13 @@ class DefrostHeatTest(unittest.TestCase):
         self.assertIsNone(effective_heat_kw({**HEATING, "heating_power": None}))
         self.assertEqual(effective_heat_kw({"compressor_frequency": 40, "heating_power": 4.0}), 4.0, "temps unknown")
 
+    def test_cooling_is_not_a_defrost(self):
+        cooling = {**HEATING, "flow_temperature": 12, "return_temperature": 17, "heating_power": 6.0}
+        for mode in ("cool", "wth_cool"):
+            self.assertEqual(effective_heat_kw(cooling, mode), 6.0, f"{mode}: the flow is colder on purpose")
+        self.assertEqual(effective_heat_kw(cooling, "wth_heat"), -6.0)
+        self.assertEqual(effective_heat_kw({**cooling, "compressor_frequency": 0}, "cool"), 0.0)
+
     def test_defrost_heat_is_paid_back_and_counters_never_fall(self):
         acc = EnergyAccumulator()
         t = T0

@@ -21,10 +21,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import HeatPumpConfigEntry
-from .decode import DP_COOLING_SETPOINT, DP_HEATING_SETPOINT, DP_MODE, DP_SWITCH, DP_WORK_MODE, MODES
+from .decode import COOL_MODES, DP_COOLING_SETPOINT, DP_HEATING_SETPOINT, DP_MODE, DP_SWITCH, DP_WORK_MODE, MODES
 from .entity import HeatPumpEntity
 
-COOL_MODES = ("cool", "wth_cool")
 HEAT_MODES = ("heat", "wth_heat")
 
 
