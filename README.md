@@ -79,7 +79,7 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `sensor.heat_pump_electric_energy_today` / `_heat_energy_today` | kWh | reset at midnight |
 | `sensor.heat_pump_cop_today` / `_cop_since_setup` | | heat ÷ electric energy (from 0.1 kWh on) |
 | `sensor.heat_pump_compressor_starts` / `_compressor_starts_today` | | compressor starts, total and today |
-| `sensor.heat_pump_hot_water_runs` / `_hot_water_runs_today` | | hot water runs (estimate, at least 1 minute), total and today; a run may begin without a new compressor start |
+| `sensor.heat_pump_hot_water_runs` / `_hot_water_runs_today` | | hot water runs (estimate, at least 3 minutes), total and today; a run may begin without a new compressor start |
 | `sensor.heat_pump_compressor_runtime` | h | compressor runtime, total |
 | `sensor.heat_pump_average_cycle_length_today` | min | mean length of the cycles that ended today |
 | `sensor.heat_pump_electric_energy_heating` / `_heat_energy_heating` | kWh | heating only (total − hot water) |
@@ -100,7 +100,7 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `sensor.heat_pump_connection`, `button.heat_pump_reconnect` | | diagnostics: connection state (connected since, last error, reconnects) and a reconnect button |
 | diagnostics | | discharge/suction gas, evaporator, heat sink, low pressure and its saturation temperature, expansion valves, compressor current, DC bus voltage, fans, utility lock (EVU) and SG Ready signal |
 
-**COP only while it means something.** The instantaneous COP is *unknown* while the compressor stands still, in the first 2 minutes after a start, while defrosting and below 0.3 kW heat output; the attribute `reason` says why. That keeps standby zeros and start-up spikes out of the statistics.
+**COP only while it means something.** The instantaneous COP is *unknown* while the compressor stands still, in the first 2 minutes after a start, while defrosting, below 0.3 kW heat output and above 8 (when the compressor stops, the power falls a few seconds before the heat); the attribute `reason` says why. That keeps standby zeros and start-up spikes out of the statistics.
 
 **Standby.** Electricity while the compressor is off is counted as standby (`electric_energy_standby`) and is not part of heating; the overall COP includes it.
 
@@ -131,7 +131,7 @@ Many starts per hour and short cycles (as a rough guide: more than about 3 start
 
 ## Hot water and heating apart
 
-Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the **water flow** drops below 80 % of its usual value in heating position (the 3-way valve to the tank adds resistance, e.g. 1.05 instead of 1.7 m³/h; the usual value is learned), or when the flow temperature is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). The water flow reacts at once, also after a long shower when the tank is cold. `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
+Hot water needs 45–55 °C instead of 35–40 °C for the floor heating, so its COP is much lower. The integration counts electricity and heat separately for both. The device does not say which circuit it serves; a run counts as **hot water** in a hot water mode when the **water flow** drops below 80 % of its usual value in heating position (the 3-way valve to the tank adds resistance, e.g. 1.05 instead of 1.7 m³/h; the usual value is learned), or when the flow temperature is at least the tank temperature − 2 K and more than 4 K above the heating setpoint (pure hot water mode: every run). While the water flow is at its heating value, the flow temperature must be 2 K above the tank instead. The valve also swings to the tank for up to a minute before a compressor stop; only runs of at least 3 minutes are counted, and a run that goes on after a lost connection or a restart (within 15 minutes) counts once. The water flow reacts at once, also after a long shower when the tank is cold. `binary_sensor.heat_pump_hot_water_run` shows the estimate live.
 
 ## Options
 
@@ -155,12 +155,12 @@ Integration entry → **Configure**:
 
 ## Events
 
-`event.heat_pump_hot_water_charge` fires when a hot water run of at least 1 minute ends: duration, electricity, heat, COP, tank temperature before and after. `event.heat_pump_defrost` fires when a defrost ends: duration, electricity, outdoor temperature. Both show up in the logbook and can trigger automations.
+`event.heat_pump_hot_water_charge` fires when a hot water run of at least 3 minutes ends: duration, electricity, heat, COP, tank temperature before and after. `event.heat_pump_defrost` fires when a defrost ends: duration, electricity, outdoor temperature. Both show up in the logbook and can trigger automations.
 
 ## Repairs and a changed local key
 
 - If the heat pump is paired again in the app, its local key changes. The integration then asks for the new key (Settings → Devices & services shows *Reauthentication required*): enter it, or the access ID and secret of the cloud project to fetch it.
-- Settings → **Repairs** shows a note when the heat pump has been offline for more than 30 minutes or reports implausible temperatures (e.g. a sensor not connected). The notes disappear on their own when things are back to normal.
+- Settings → **Repairs** shows a note when the heat pump has been offline for more than 30 minutes or reports implausible temperatures (e.g. a sensor not connected). The notes disappear on their own when things are back to normal. Single corrupt packets (values no sensor can have) are dropped and the last good values stay; the diagnostics count them (`corrupt_packets`).
 
 ## Defrosting
 

@@ -18,7 +18,7 @@ custom_components/tuya_heat_pump/
   button.py         reconnect
   diagnostics.py    redacted dump
   protocol.py       pure: Tuya 3.4 framing, session key, probe(), persistent client
-  decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels, is_dhw_run
+  decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels, is_dhw_run, CorruptFilter
   energy.py         pure: left Riemann integration, hot water share, costs, day roll-over, COP
   cycles.py         pure: compressor starts, runtime, cycle length (min. off time, gaps)
   defrost.py        pure: defrost estimate (compressor on, fan off, flow < return / no heat)
@@ -51,7 +51,9 @@ blueprints/automation/tuya_heat_pump/  PV hot water boost, fault, offline, start
 - **A wrong local key = connection reset during the key exchange** (the device accepts several correct connections at once), mapped to `TuyaAuthError` / `invalid_local_key`.
 - **Never switch the heat pump off as a side effect:** climate OFF with hot water active → work mode "wth"; water heater OFF only when heating/cooling remains.
 - **Stopping is not going offline:** `async_stop` sets `_stopping` before closing the client, so the intended disconnect starts no offline timer; the timer is cancelled after the client is closed (test: reload leaves no offline issue).
-- **The COP is gated** (compressor on ≥ 2 min, not defrosting, heat ≥ 0.3 kW); a gated sensor is *unknown*, not unavailable (`unknown_when_none`).
+- **Corrupt packets are dropped whole** (`decode.CorruptFilter`, limits no sensor can reach), but pass after 5 in a row so that a broken sensor cannot freeze all values; merely odd temperatures raise the `implausible` repair.
+- **Hot water runs** count from 3 min on (the valve swings to the tank for up to 70 s before a compressor stop) and once across interruptions up to 15 min (`CycleCounter.dhw_last`).
+- **The COP is gated** (compressor on ≥ 2 min, not defrosting, signed heat ≥ 0.3 kW, COP ≤ 8); a gated sensor is *unknown*, not unavailable (`unknown_when_none`).
 - **Estimates are labelled as such** (hot water run, defrost) in README and docstrings; the dashboard card uses the integration's `dhw_run` sensor (its own temperature rule is only a fallback for integrations before 0.2.0).
 - **Heat is signed** (`decode.effective_heat_kw`): negative while flow < return (defrost), 0 with the compressor off; `EnergyAccumulator` pays it back from later heat (`heat_deficit`) so total_increasing counters never fall.
 - **Blueprints** are validated in `test_integration.py` (HA schema, every `!input` declared and used, `source_url` matches the file).

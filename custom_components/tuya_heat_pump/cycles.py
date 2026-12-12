@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 
 MIN_OFF_SECONDS = 60.0
 MAX_GAP_SECONDS = 300.0
+DHW_RESUME_SECONDS = 900.0  # a hot water run this soon after the last one is the same run
 SHORT_RUN_SECONDS = 600.0  # default: cycles under 10 minutes are short
 
 
@@ -37,6 +38,7 @@ class CycleCounter:
     shortest_pause_today: Optional[float] = None  # seconds between a stop and the next start
     dhw_runs_total: int = 0  # hot water runs (estimate), counted by the coordinator
     dhw_runs_today: int = 0
+    dhw_last: Optional[datetime] = None  # a counted hot water run was last active
     day: Optional[str] = None
     short_run_seconds: float = SHORT_RUN_SECONDS
     # live state, not persisted
@@ -119,11 +121,23 @@ class CycleCounter:
         self.cycle_start = None
         self.last_stop = end
 
-    def count_dhw_run(self, now: datetime) -> None:
-        """A hot water run was confirmed (it may start without a new compressor start)."""
+    def count_dhw_run(self, now: datetime, start: Optional[datetime] = None) -> None:
+        """A hot water run was confirmed (it may start without a new compressor start).
+
+        Not counted again when it began within ``DHW_RESUME_SECONDS`` of the last
+        one: the same charge after a lost connection or a restart.
+        """
         self.roll_day(now)
+        resumed = self.dhw_last is not None and ((start or now) - self.dhw_last).total_seconds() <= DHW_RESUME_SECONDS
+        self.dhw_last = now
+        if resumed:
+            return
         self.dhw_runs_total += 1
         self.dhw_runs_today += 1
+
+    def dhw_seen(self, now: datetime) -> None:
+        """The counted hot water run is still active."""
+        self.dhw_last = now
 
     def starts_last_hour(self, now: datetime) -> int:
         return sum(1 for t in self.recent_starts if 0 <= (now - t).total_seconds() < 3600)
@@ -152,6 +166,7 @@ class CycleCounter:
             "shortest_pause_today": self.shortest_pause_today,
             "dhw_runs_total": self.dhw_runs_total,
             "dhw_runs_today": self.dhw_runs_today,
+            "dhw_last": self.dhw_last.isoformat() if self.dhw_last else None,
             "day": self.day,
         }
 
@@ -169,6 +184,10 @@ class CycleCounter:
                 pass
         pause = data.get("shortest_pause_today")
         c.shortest_pause_today = float(pause) if isinstance(pause, (int, float)) else None
+        try:
+            c.dhw_last = datetime.fromisoformat(data["dhw_last"]) if data.get("dhw_last") else None
+        except (TypeError, ValueError):
+            c.dhw_last = None
         day = data.get("day")
         c.day = day if isinstance(day, str) else None
         return c
