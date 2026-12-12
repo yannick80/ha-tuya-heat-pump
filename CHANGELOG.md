@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.3] – 2026-12-12
+
 - Fix (since 0.4.1): in the cooling modes the flow is colder than the return on purpose, but that counted like a defrost: no energy while cooling, a debt subtracted from the next heating season's heat, and (0.4.2) no COP. Heating and hot water were not affected.
 
 ## [0.4.2] – 2026-12-12
