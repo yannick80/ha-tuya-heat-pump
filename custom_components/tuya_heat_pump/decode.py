@@ -35,6 +35,7 @@ PUSH_ONLY_DPS = (DP_STATUS_1, DP_STATUS_2, DP_STATUS_23)
 
 MODES = ("smart", "strong", "mute")
 WORK_MODES = ("wth", "heat", "cool", "wth_heat", "wth_cool")
+COOL_MODES = ("cool", "wth_cool")
 
 FAULT_LABELS = (
     "Er03", "Er73", "Er05", "Er06", "Er09", "Er10", "Er12", "Er14", "Er15", "Er16",
@@ -195,13 +196,14 @@ def active_faults(dps: Dict[str, Any]) -> List[str]:
 DHW_MARGIN = 4
 
 
-def effective_heat_kw(values: Dict[str, float]) -> Optional[float]:
-    """Heat given to the water (kW), signed.
+def effective_heat_kw(values: Dict[str, float], work_mode: Any = None) -> Optional[float]:
+    """Heat given to the water (kW), signed; in the cooling modes the cooling output.
 
     The device reports |ΔT| × flow. While the flow is colder than the return
     (defrost: the unit takes heat back from the water) that heat counts
     negative; without the compressor there is no heat (the reported value is
-    the noise of a small ΔT while the pump runs).
+    the noise of a small ΔT while the pump runs). When cooling, the flow is
+    colder than the return on purpose: no sign there.
     """
     heat = values.get("heating_power")
     if heat is None:
@@ -210,7 +212,7 @@ def effective_heat_kw(values: Dict[str, float]) -> Optional[float]:
     if freq is not None and freq <= 0:
         return 0.0
     flow, ret = values.get("flow_temperature"), values.get("return_temperature")
-    if flow is not None and ret is not None and flow < ret:
+    if work_mode not in COOL_MODES and flow is not None and ret is not None and flow < ret:
         return -abs(heat)
     return heat
 
