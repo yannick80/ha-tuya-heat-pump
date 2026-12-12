@@ -87,6 +87,22 @@ class CycleTest(unittest.TestCase):
         self.assertEqual(CycleCounter.from_dict(None).starts_total, 0)
 
 
+
+class DhwRunContinuedTest(unittest.TestCase):
+    def test_a_run_after_a_short_interruption_is_the_same_run(self):
+        c = CycleCounter()
+        c.count_dhw_run(T0 + timedelta(minutes=3), start=T0)
+        c.dhw_seen(T0 + timedelta(minutes=10))
+        c = CycleCounter.from_dict(c.to_dict())  # Home Assistant restarts during the run
+        c.count_dhw_run(T0 + timedelta(minutes=15), start=T0 + timedelta(minutes=12))
+        self.assertEqual((c.dhw_runs_total, c.dhw_runs_today), (1, 1))
+        c.dhw_seen(T0 + timedelta(minutes=20))
+        later = T0 + timedelta(hours=3)
+        c.count_dhw_run(later + timedelta(minutes=3), start=later)
+        self.assertEqual(c.dhw_runs_total, 2)
+        self.assertIsNone(CycleCounter.from_dict({"dhw_last": "x"}).dhw_last)
+
+
 if __name__ == "__main__":
     unittest.main()
 

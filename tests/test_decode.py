@@ -5,13 +5,15 @@ from datetime import datetime
 
 from custom_components.tuya_heat_pump.decode import (
     FIELDS,
+    CorruptFilter,
     active_faults,
     decode_fields,
     decode_words,
+    is_corrupt,
     measurement_time,
 )
 
-from .packets import APP_VALUES, DP101, DP140, pack
+from .packets import APP_VALUES, DP101, DP101_WORDS, DP140, DP140_WORDS, pack
 
 
 class DecodeTest(unittest.TestCase):
@@ -37,6 +39,35 @@ class DecodeTest(unittest.TestCase):
         })
         self.assertIsNone(decode_words(12))
         self.assertIsNone(decode_words("AAE="))  # 2 bytes, not a multiple of 4
+
+    def test_corrupt_packets(self):
+        self.assertFalse(is_corrupt(101, DP101))
+        self.assertFalse(is_corrupt(140, DP140))
+        for index, value in ((5, 50790484), (6, -1946156976), (4, 1609913770), (11, 3699), (7, 250)):
+            words = list(DP101_WORDS)
+            words[index] = value
+            self.assertTrue(is_corrupt(101, pack(words)), f"word {index} = {value}")
+        for index, value in ((0, 5000), (1, -3), (4, 900000)):
+            words = list(DP140_WORDS)
+            words[index] = value
+            self.assertTrue(is_corrupt(140, pack(words)), f"word {index} = {value}")
+        words = list(DP101_WORDS)
+        words[2] = -60  # odd, but possible for a broken sensor: reported as a repair, not dropped
+        self.assertFalse(is_corrupt(101, pack(words)))
+        self.assertFalse(is_corrupt(101, "!"), "undecodable packets are handled by decode_fields")
+        self.assertFalse(is_corrupt(5, "wth_heat"))
+
+    def test_filter_drops_single_corrupt_packets_only(self):
+        words = list(DP101_WORDS)
+        words[5] = 50790484
+        bad = pack(words)
+        f = CorruptFilter()
+        self.assertEqual(f.clean({"101": bad, "140": DP140, "1": True}), {"140": DP140, "1": True})
+        self.assertEqual(f.dropped, 1)
+        self.assertEqual(f.clean({"101": DP101}), {"101": DP101})
+        for _ in range(CorruptFilter.MAX_IN_A_ROW):
+            self.assertEqual(f.clean({"101": bad}), {})
+        self.assertEqual(f.clean({"101": bad}), {"101": bad}, "lasting: a broken sensor must not freeze all values")
 
     def test_measurement_time(self):
         self.assertEqual(measurement_time({"140": DP140}), datetime(2026, 12, 4, 9, 10, 51))

@@ -478,6 +478,16 @@ async def test_cop_only_while_running_steadily(hass: HomeAssistant, client_class
     cop = hass.states.get("sensor.heat_pump_cop")
     assert float(cop.state) == 3.3
     assert cop.attributes["reason"] == "ok"
+    # the power falls before the heat when the compressor stops: COP 79 for a few seconds
+    client.push({"140": dp140(cop=793)})
+    await hass.async_block_till_done()
+    cop = hass.states.get("sensor.heat_pump_cop")
+    assert (cop.state, cop.attributes["reason"]) == ("unknown", "implausible")
+    # flow colder than return before the defrost is recognised: no heat, no COP
+    client.push({"101": status(freq=50, flow=34), "140": dp140(cop=70)})
+    await hass.async_block_till_done()
+    cop = hass.states.get("sensor.heat_pump_cop")
+    assert (cop.state, cop.attributes["reason"]) == ("unknown", "low_output")
 
 
 async def test_compressor_cycling_and_standby(hass: HomeAssistant, client_class, freezer) -> None:
@@ -668,14 +678,14 @@ async def test_hot_water_and_defrost_events(hass: HomeAssistant, client_class, f
     client = client_class.instances[0]
     client.push(dict(QUERY_DPS))
     client.push({"101": status(flow=52, tank=46)})  # hot water run starts
-    for _ in range(12):
+    for _ in range(24):
         client.push({"140": DP140})
         freezer.tick(10)
     client.push({"101": status(flow=38, tank=50)})  # back to heating
     await hass.async_block_till_done()
     event = hass.states.get("event.heat_pump_hot_water_charge")
     assert event.attributes["event_type"] == "finished"
-    assert event.attributes["duration_min"] == 2.0
+    assert event.attributes["duration_min"] == 4.0
     assert event.attributes["electric_kwh"] > 0
     assert (event.attributes["tank_start"], event.attributes["tank_end"]) == (46, 50)
 
@@ -697,14 +707,14 @@ async def test_hot_water_runs_are_counted(hass: HomeAssistant, client_class, fre
     def runs() -> str:
         return hass.states.get("sensor.heat_pump_hot_water_runs_today").state
 
-    for _ in range(3):  # 30 s blip: no run
+    for _ in range(7):  # the valve swings to the tank for a minute before a compressor stop: no run
         client.push({"101": status(flow=52, tank=46)})
         freezer.tick(10)
     client.push({"101": status(flow=38, tank=46)})
     freezer.tick(10)
     await hass.async_block_till_done()
     assert runs() == "0"
-    for _ in range(9):  # a real run: counted once it lasted a minute, while it still runs
+    for _ in range(20):  # a real run: counted once it lasted three minutes, while it still runs
         client.push({"101": status(flow=52, tank=47)})
         freezer.tick(10)
     await hass.async_block_till_done()
@@ -715,9 +725,35 @@ async def test_hot_water_runs_are_counted(hass: HomeAssistant, client_class, fre
     assert hass.states.get("sensor.heat_pump_hot_water_runs").state == "1"
 
 
-def dp140(flow: int = 171, heat: int = 43) -> str:
+async def test_reconnect_during_a_hot_water_run_counts_once(hass: HomeAssistant, client_class, freezer) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push(dict(QUERY_DPS))
+    for _ in range(2):
+        for _ in range(25):
+            client.push({"101": status(flow=52, tank=47)})
+            freezer.tick(10)
+        await client.stop()
+        freezer.tick(15)
+        await client.start()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.heat_pump_hot_water_runs").state == "1"
+
+
+async def test_corrupt_packet_is_dropped(hass: HomeAssistant, client_class) -> None:
+    await setup_entry(hass)
+    client = client_class.instances[0]
+    client.push({"101": status(tank=47), "140": DP140})
+    words = list(DP101_WORDS)
+    words[4], words[5], words[7] = 1609913770, 50790484, 89  # measured 2026-12-08
+    client.push({"101": pack(words)})
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.heat_pump_hot_water_tank").state) == 47
+
+
+def dp140(flow: int = 171, heat: int = 43, cop: int = 33) -> str:
     words = list(DP140_WORDS)
-    words[0], words[1] = heat, flow
+    words[0], words[1], words[5] = heat, flow, cop
     return pack(words)
 
 

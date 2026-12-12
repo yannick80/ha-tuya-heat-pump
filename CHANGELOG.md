@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Corrupt packets from the heat pump (seen once in a week: evaporator at 50 million °C, tank at 89 °C for 7 seconds) are dropped; the last good values stay.
+- Hot water runs: only runs of at least 3 minutes are counted and fire the event (the valve swings to the tank for up to a minute before a compressor stop), and a run that goes on after a lost connection or a restart is counted once.
+- "Hot water run" no longer switches on for some seconds while heating with a flow of 43 °C and more.
+- COP: no more spikes up to 120 when the compressor stops or a defrost begins (*unknown* instead).
+
 ## [0.4.1] – 2026-12-07
 
 - Fix: heat taken back from the heating water while defrosting was counted as heat produced (the device reports |ΔT| × flow, always positive), and the noise while the compressor stands still counted as heat. Now defrost heat counts negative and is subtracted from the following heat (counters still only rise), and there is no heat without the compressor. On two days around 0–4 °C this lowered heat by 15–25 % and the COP accordingly. Totals counted so far are not recalculated.

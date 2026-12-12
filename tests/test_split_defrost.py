@@ -40,6 +40,13 @@ class DhwFromWaterFlowTest(unittest.TestCase):
         hot = {**HEATING, "flow_temperature": 52, "dhw_temperature": 47, "water_flow": 1.7}
         self.assertTrue(is_dhw_run(dps, hot, heating_flow=1.7), "temperature rule still counts")
 
+    def test_hot_heating_water_is_no_hot_water_run(self):
+        # measured 2026-12-08: setpoint 38, flow 43 °C, tank 45 °C, full heating flow
+        dps = {"5": "wth_heat", "111": 38}
+        heating = {**HEATING, "flow_temperature": 43, "dhw_temperature": 45, "water_flow": 1.7}
+        self.assertFalse(is_dhw_run(dps, heating, heating_flow=1.7), "cannot heat the tank, valve on heating")
+        self.assertTrue(is_dhw_run(dps, heating), "flow not learned yet: temperature rule as before")
+
     def feed(self, ref, start, minutes, flow, step=5):
         t = start
         for _ in range(int(minutes * 60 / step)):

@@ -96,6 +96,59 @@ def decode_words(value: Any) -> Optional[List[int]]:
     return list(struct.unpack(f">{len(raw) // 4}i", raw))
 
 
+#: Raw limits per word, far outside what the device can measure. A value beyond them
+#: means the packet itself is broken (seen once in a week: several words overwritten,
+#: evaporator at 50 million °C), not that a sensor reads a bit odd.
+_CORRUPT_LIMITS = {
+    DP_STATUS_1: {
+        **{i: (-100, 200) for i in (0, 1, 2, 3, 4, 5, 6, 7, 11, 17)},  # °C
+        10: (0, 200),  # A
+        12: (0, 1500),  # V
+        13: (0, 400),  # Hz
+        14: (0, 5000),  # rpm
+        15: (0, 5000),
+    },
+    DP_STATUS_23: {0: (0, 1000), 1: (0, 2000), 4: (0, 30000)},  # 0.1 kW, 0.01 m³/h, W
+}
+
+
+def is_corrupt(dp: int, value: Any) -> bool:
+    """Does the raw packet hold values the device cannot measure?"""
+    limits = _CORRUPT_LIMITS.get(dp)
+    words = decode_words(value) if limits else None
+    if not limits or not words:
+        return False
+    return any(i < len(words) and not lo <= words[i] <= hi for i, (lo, hi) in limits.items())
+
+
+class CorruptFilter:
+    """Drops corrupt packets, so the last good values stay.
+
+    After ``MAX_IN_A_ROW`` of them in a row they pass: a sensor that lasts in
+    reading nonsense must not freeze all other values (the repair issue tells).
+    """
+
+    MAX_IN_A_ROW = 5
+
+    def __init__(self) -> None:
+        self.dropped = 0
+        self._in_a_row: Dict[int, int] = {}
+
+    def clean(self, dps: Dict[str, Any]) -> Dict[str, Any]:
+        good = dict(dps)
+        for dp in _CORRUPT_LIMITS:
+            if str(dp) not in dps:
+                continue
+            if not is_corrupt(dp, dps[str(dp)]):
+                self._in_a_row[dp] = 0
+                continue
+            self._in_a_row[dp] = self._in_a_row.get(dp, 0) + 1
+            if self._in_a_row[dp] <= self.MAX_IN_A_ROW:
+                del good[str(dp)]
+                self.dropped += 1
+        return good
+
+
 def decode_fields(dps: Dict[str, Any]) -> Dict[str, float]:
     """All known values from the raw packets in ``dps`` (keys are DP ids as strings)."""
     values: Dict[str, float] = {}
@@ -171,7 +224,9 @@ def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float], heating_flow: Opti
       (``heating_flow``, see ``FlowReference``): the 3-way valve to the tank
       adds resistance, the flow drops at once (measured 1.05 vs 1.7 m³/h), or
     - the flow temperature is at least the tank temperature − 2 K and more
-      than ``DHW_MARGIN`` above the heating setpoint (late with a cold tank);
+      than ``DHW_MARGIN`` above the heating setpoint (late with a cold tank).
+      With the water flow in heating position the flow must be 2 K *above* the
+      tank: heating water at 43 °C does not heat a tank at 45 °C;
     in the pure hot water mode every run is one.
     """
     mode = dps.get(str(DP_WORK_MODE))
@@ -187,7 +242,8 @@ def is_dhw_run(dps: Dict[str, Any], values: Dict[str, float], heating_flow: Opti
     setpoint = dps.get(str(DP_HEATING_SETPOINT))
     if flow is None or tank is None or not isinstance(setpoint, (int, float)):
         return False
-    return flow >= tank - 2 and flow > setpoint + DHW_MARGIN
+    heating_position = bool(heating_flow) and water is not None and water > MIN_PUMP_FLOW
+    return flow >= tank + (2 if heating_position else -2) and flow > setpoint + DHW_MARGIN
 
 
 VALVE_RATIO = 0.8  # below this share of the heating flow the valve is on the tank

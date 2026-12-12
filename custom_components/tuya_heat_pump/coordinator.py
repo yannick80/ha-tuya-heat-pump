@@ -18,6 +18,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    COP_MAX,
     COP_MIN_HEAT_KW,
     COP_WARMUP_SECONDS,
     CONF_DEVICE_ID,
@@ -39,7 +40,16 @@ from .const import (
     STORAGE_VERSION,
 )
 from .cycles import CycleCounter
-from .decode import DP_STATUS_1, DP_STATUS_23, PUSH_ONLY_DPS, FlowReference, decode_fields, effective_heat_kw, is_dhw_run
+from .decode import (
+    DP_STATUS_1,
+    DP_STATUS_23,
+    PUSH_ONLY_DPS,
+    CorruptFilter,
+    FlowReference,
+    decode_fields,
+    effective_heat_kw,
+    is_dhw_run,
+)
 from .defrost import DefrostDetector
 from .energy import EnergyAccumulator, price_per_kwh
 from .protocol import TuyaError, TuyaHeatPumpClient
@@ -70,6 +80,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycles = CycleCounter()
         self.defrost = DefrostDetector()
         self.flow_ref = FlowReference()  # usual water flow in heating position
+        self.corrupt = CorruptFilter()
         self.dhw_active = False
         self.compressor_on = False
         self.compressor_on_since: datetime | None = None
@@ -181,9 +192,11 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None, "defrosting"
         if self.compressor_on_since and (dt_util.now() - self.compressor_on_since).total_seconds() < COP_WARMUP_SECONDS:
             return None, "starting"
-        heat = self.values.get("heating_power")
+        heat = effective_heat_kw(self.values)  # negative while the flow is colder than the return
         if heat is None or heat < COP_MIN_HEAT_KW or cop is None or cop <= 0:
             return None, "low_output"
+        if cop > COP_MAX:
+            return None, "implausible"
         return cop, "ok"
 
     @property
@@ -203,9 +216,13 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _count_dhw_run(self, now: datetime) -> None:
         run = self._dhw_run
-        if run and not run["counted"] and (now - run["start"]).total_seconds() >= MIN_DHW_RUN_SECONDS:
+        if not run:
+            return
+        if run["counted"]:
+            self.cycles.dhw_seen(now)
+        elif (now - run["start"]).total_seconds() >= MIN_DHW_RUN_SECONDS:
             run["counted"] = True
-            self.cycles.count_dhw_run(now)
+            self.cycles.count_dhw_run(now, run["start"])
 
     def _track_runs(self, now: datetime) -> None:
         # hot water charge
@@ -248,6 +265,10 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     @callback
     def _on_dps(self, dps: dict[str, Any]) -> None:
         now = dt_util.now()
+        dropped = self.corrupt.dropped
+        dps = self.corrupt.clean(dps)
+        if self.corrupt.dropped > dropped:
+            _LOGGER.debug("Dropped a corrupt packet from the heat pump (%s so far)", self.corrupt.dropped)
         self.dps.update(dps)
         self.values = decode_fields(self.dps)
         self.flow_ref.update(now, self.values.get("water_flow"))
