@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.2] – 2026-12-12
+
 - Corrupt packets from the heat pump (seen once in a week: evaporator at 50 million °C, tank at 89 °C for 7 seconds) are dropped; the last good values stay.
 - Hot water runs: only runs of at least 3 minutes are counted and fire the event (the valve swings to the tank for up to a minute before a compressor stop), and a run that goes on after a lost connection or a restart is counted once.
 - "Hot water run" no longer switches on for some seconds while heating with a flow of 43 °C and more.
