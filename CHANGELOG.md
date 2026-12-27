@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-27
+
+- New diagnostic sensors for four settings of the control panel, read only: restart difference (P01), hot water restart difference (P02), disinfection interval (P17) and "lower speed at target temperature" (P25). The heat pump sends its settings only now and then (seen when the heating setpoint changes), so the sensors are *unknown* until the first packet arrived; after that the values are kept over restarts. A change at the control panel shows up in the history. The diagnostics download lists them under `settings`.
+
 ## [0.4.3] – 2026-12-12
 
 - Fix (since 0.4.1): in the cooling modes the flow is colder than the return on purpose, but that counted like a defrost: no energy while cooling, a debt subtracted from the next heating season's heat, and (0.4.2) no COP. Heating and hot water were not affected.
