@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-27
+
+- Three more read-only diagnostic sensors for the heating curve page of the control panel: automatic on/off (P22), "curve" (P23) and "shift" (P24). While the automatic is off, curve and shift have no effect on the heating setpoint (seen on a real device: changing the curve left the setpoint as it was).
+- A change at the control panel arrives at once: the heat pump sends its settings right after one of them was changed.
+
 ## [0.5.0] – 2026-12-27
 
 - New diagnostic sensors for four settings of the control panel, read only: restart difference (P01), hot water restart difference (P02), disinfection interval (P17) and "lower speed at target temperature" (P25). The heat pump sends its settings only now and then (seen when the heating setpoint changes), so the sensors are *unknown* until the first packet arrived; after that the values are kept over restarts. A change at the control panel shows up in the history. The diagnostics download lists them under `settings`.
