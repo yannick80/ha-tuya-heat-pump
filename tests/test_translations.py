@@ -48,7 +48,7 @@ class TranslationTest(unittest.TestCase):
 
     def test_sensor_module_uses_the_same_keys(self):
         source = (BASE / "sensor.py").read_text(encoding="utf-8")
-        used = set(re.findall(r'_(?:value|setting)\(\s*"([a-z0-9_]+)"', source))
+        used = set(re.findall(r'_(?:value|setting|on_off_setting)\(\s*"([a-z0-9_]+)"', source))
         used |= set(re.findall(r'key="([a-z0-9_]+)"', source))
         self.assertEqual(used, set(load("strings.json")["entity"]["sensor"]))
 

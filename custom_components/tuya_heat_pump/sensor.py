@@ -64,6 +64,18 @@ def _setting(key: str, **kwargs) -> HeatPumpSensorDescription:
     )
 
 
+def _on_off_setting(key: str, **kwargs) -> HeatPumpSensorDescription:
+    return HeatPumpSensorDescription(
+        key=key,
+        device_class=SensorDeviceClass.ENUM,
+        options=["off", "on"],
+        entity_category=DIAG,
+        always_available=True,
+        value_fn=lambda c: {0: "off", 1: "on"}.get(c.settings.get(key)),
+        **kwargs,
+    )
+
+
 def _spread(c: HeatPumpCoordinator) -> StateType:
     flow, ret = c.values.get("flow_temperature"), c.values.get("return_temperature")
     return None if flow is None or ret is None else round(flow - ret, 1)
@@ -402,15 +414,10 @@ SENSORS: tuple[HeatPumpSensorDescription, ...] = (
         "setting_dhw_restart_difference", native_unit_of_measurement=UnitOfTemperature.KELVIN, icon="mdi:water-sync"
     ),
     _setting("setting_disinfection_interval", native_unit_of_measurement=UnitOfTime.DAYS, icon="mdi:bacteria-outline"),
-    HeatPumpSensorDescription(
-        key="setting_frequency_reduction",
-        device_class=SensorDeviceClass.ENUM,
-        options=["off", "on"],
-        entity_category=DIAG,
-        icon="mdi:speedometer-slow",
-        value_fn=lambda c: {0: "off", 1: "on"}.get(c.settings.get("setting_frequency_reduction")),
-        always_available=True,
-    ),
+    _on_off_setting("setting_frequency_reduction", icon="mdi:speedometer-slow"),
+    _on_off_setting("setting_curve_enabled", icon="mdi:chart-bell-curve-cumulative"),
+    _setting("setting_curve", native_unit_of_measurement=C, icon="mdi:chart-line"),
+    _setting("setting_curve_shift", icon="mdi:chart-line-variant"),
 )
 
 

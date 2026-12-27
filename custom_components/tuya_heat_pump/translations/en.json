@@ -270,6 +270,19 @@
           "off": "Off",
           "on": "On"
         }
+      },
+      "setting_curve_enabled": {
+        "name": "Heating curve automatic (P22)",
+        "state": {
+          "off": "Off",
+          "on": "On"
+        }
+      },
+      "setting_curve": {
+        "name": "Heating curve: curve (P23)"
+      },
+      "setting_curve_shift": {
+        "name": "Heating curve: shift (P24)"
       }
     },
     "select": {
