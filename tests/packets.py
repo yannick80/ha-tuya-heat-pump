@@ -13,13 +13,17 @@ def pack(words: list[int]) -> str:
     return base64.b64encode(struct.pack(f">{len(words)}i", *words)).decode()
 
 
-#: DP 118 of the same device (2026-12-27). Control panel: P01 = 3, P02 = 5, P17 = 0, P25 = 1;
+#: DP 118 of the same device (2026-12-27). Control panel: P01 = 3, P02 = 5, P17 = 0, P25 = 1,
+#: heating curve page: automatic off, curve 23, shift 14;
 #: index 2 and 4 are the hot water and heating setpoints (P03, P05).
 DP118_WORDS = [3, 5, 50, 12, 35, 1, 0, 23, 30, 70, 65, 0, 23, 14, 1, -15, 30, 4, 1, 15]
 SETTINGS_VALUES = {
     "setting_restart_difference": 3,
     "setting_dhw_restart_difference": 5,
     "setting_disinfection_interval": 0,
+    "setting_curve_enabled": 0,
+    "setting_curve": 23,
+    "setting_curve_shift": 14,
     "setting_frequency_reduction": 1,
 }
 

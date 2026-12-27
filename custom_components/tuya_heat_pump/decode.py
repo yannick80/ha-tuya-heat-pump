@@ -101,11 +101,15 @@ class Setting:
 
 #: Matched with the manual's parameter list (P01 … P27, F01 … F03 in this order) by the
 #: values of a real device: P03/P05 are the hot water and heating setpoints, P20/P21/P26/P27
-#: the factory values, and the compressor restarts where P01 and P02 say.
+#: the factory values, and the compressor restarts where P01 and P02 say. P22 … P24 were
+#: read at the control panel, and a change of P23 there arrived in the next packet.
 SETTINGS = (
     Setting("setting_restart_difference", 0, 1, 18),  # P01, K below the target (return water)
     Setting("setting_dhw_restart_difference", 1, 1, 18),  # P02, K below the hot water setpoint
     Setting("setting_disinfection_interval", 6, 0, 30),  # P17, days; 0 = never
+    Setting("setting_curve_enabled", 11, 0, 1),  # P22, automatic heating target; off: P23/P24 do nothing
+    Setting("setting_curve", 12, 0, 40),  # P23, "curve" on the panel, °C
+    Setting("setting_curve_shift", 13, 1, 30),  # P24, "shift" on the panel
     Setting("setting_frequency_reduction", 14, 0, 1),  # P25, lower speed once the target is reached
 )
 

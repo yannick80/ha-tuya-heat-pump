@@ -224,6 +224,9 @@ async def test_settings_are_shown_and_kept_over_a_restart(hass: HomeAssistant, c
     assert hass.states.get("sensor.heat_pump_hot_water_restart_difference_p02").state == "5"
     assert hass.states.get("sensor.heat_pump_disinfection_interval_p17").state == "0"
     assert hass.states.get("sensor.heat_pump_lower_speed_at_target_temperature_p25").state == "on"
+    assert hass.states.get("sensor.heat_pump_heating_curve_automatic_p22").state == "off"
+    assert hass.states.get("sensor.heat_pump_heating_curve_curve_p23").state == "23"
+    assert hass.states.get("sensor.heat_pump_heating_curve_shift_p24").state == "14"
 
     client_class.instances[0].push({"118": "!"})  # not a packet: the last values stay
     await hass.async_block_till_done()

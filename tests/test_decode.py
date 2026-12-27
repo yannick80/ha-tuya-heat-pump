@@ -89,9 +89,9 @@ class DecodeTest(unittest.TestCase):
     def test_settings_outside_the_manuals_range_are_left_out(self):
         words = list(DP118_WORDS)
         words[0], words[14] = 99, 2  # P01 is 2–18 K, P25 is 0 or 1
-        self.assertEqual(
-            decode_settings(pack(words)), {"setting_dhw_restart_difference": 5, "setting_disinfection_interval": 0}
-        )
+        expected = dict(SETTINGS_VALUES)
+        del expected["setting_restart_difference"], expected["setting_frequency_reduction"]
+        self.assertEqual(decode_settings(pack(words)), expected)
 
 
 if __name__ == "__main__":
