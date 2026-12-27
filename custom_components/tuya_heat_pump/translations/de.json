@@ -254,6 +254,22 @@
           "disconnected": "Getrennt",
           "key_rejected": "Local Key abgelehnt"
         }
+      },
+      "setting_restart_difference": {
+        "name": "Neustart-Differenz (P01)"
+      },
+      "setting_dhw_restart_difference": {
+        "name": "Neustart-Differenz Warmwasser (P02)"
+      },
+      "setting_disinfection_interval": {
+        "name": "Legionellenschutz-Intervall (P17)"
+      },
+      "setting_frequency_reduction": {
+        "name": "Drehzahl senken bei Zieltemperatur (P25)",
+        "state": {
+          "off": "Aus",
+          "on": "An"
+        }
       }
     },
     "select": {

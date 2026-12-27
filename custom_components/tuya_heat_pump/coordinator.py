@@ -41,6 +41,7 @@ from .const import (
 )
 from .cycles import CycleCounter
 from .decode import (
+    DP_SETTINGS_1,
     DP_STATUS_1,
     DP_STATUS_23,
     DP_WORK_MODE,
@@ -48,6 +49,7 @@ from .decode import (
     CorruptFilter,
     FlowReference,
     decode_fields,
+    decode_settings,
     effective_heat_kw,
     is_dhw_run,
 )
@@ -82,6 +84,9 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.defrost = DefrostDetector()
         self.flow_ref = FlowReference()  # usual water flow in heating position
         self.corrupt = CorruptFilter()
+        #: last DP 118 packet (settings); kept over restarts, the device sends it only now and then
+        self.settings_raw: str | None = None
+        self.settings: dict[str, int] = {}
         self.dhw_active = False
         self.compressor_on = False
         self.compressor_on_since: datetime | None = None
@@ -122,6 +127,7 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.cycles.short_run_seconds = self.short_run_minutes * 60
         self.defrost = DefrostDetector.from_dict(stored.get("defrost"))
         self.flow_ref = FlowReference.from_dict(stored.get("flow_ref"))
+        self._set_settings(stored.get("settings"))
         now = dt_util.now()
         self.energy.roll_day(now)
         self.cycles.roll_day(now)
@@ -151,7 +157,15 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _stored(self) -> dict[str, Any]:
         return {"energy": self.energy.to_dict(), "cycles": self.cycles.to_dict(), "defrost": self.defrost.to_dict(),
-                "flow_ref": self.flow_ref.to_dict()}
+                "flow_ref": self.flow_ref.to_dict(), "settings": self.settings_raw}
+
+    def _set_settings(self, raw: Any) -> bool:
+        """Take a DP 118 packet if it is one and differs from the last."""
+        settings = decode_settings(raw)
+        if not settings or raw == self.settings_raw:
+            return False
+        self.settings_raw, self.settings = raw, settings
+        return True
 
     async def _async_update_data(self) -> dict[str, Any]:
         # Only reached via homeassistant.update_entity; data arrives by push.
@@ -275,6 +289,8 @@ class HeatPumpCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Dropped a corrupt packet from the heat pump (%s so far)", self.corrupt.dropped)
         self.dps.update(dps)
         self.values = decode_fields(self.dps)
+        if self._set_settings(dps.get(str(DP_SETTINGS_1))):
+            self._store.async_delay_save(self._stored, SAVE_DELAY)
         self.flow_ref.update(now, self.values.get("water_flow"))
         # on every push, not only with DP 140
         self.dhw_active = is_dhw_run(self.dps, self.values, heating_flow=self.flow_ref.value)

@@ -8,12 +8,13 @@ from custom_components.tuya_heat_pump.decode import (
     CorruptFilter,
     active_faults,
     decode_fields,
+    decode_settings,
     decode_words,
     is_corrupt,
     measurement_time,
 )
 
-from .packets import APP_VALUES, DP101, DP101_WORDS, DP140, DP140_WORDS, pack
+from .packets import APP_VALUES, DP101, DP101_WORDS, DP118, DP118_WORDS, DP140, DP140_WORDS, SETTINGS_VALUES, pack
 
 
 class DecodeTest(unittest.TestCase):
@@ -79,6 +80,18 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(active_faults({"15": 0b101, "198": 0b10}), ["Er03", "Er05", "Er80"])
         self.assertEqual(active_faults({"15": True}), [])  # booleans are not bitmaps
         self.assertEqual(active_faults({"198": 0b10000}), ["DP198:0x10"])
+
+    def test_settings(self):
+        self.assertEqual(decode_settings(DP118), SETTINGS_VALUES)
+        for broken in (None, 50, "", "!", DP118[:-4], pack(DP118_WORDS + [0])):
+            self.assertEqual(decode_settings(broken), {}, broken)
+
+    def test_settings_outside_the_manuals_range_are_left_out(self):
+        words = list(DP118_WORDS)
+        words[0], words[14] = 99, 2  # P01 is 2–18 K, P25 is 0 or 1
+        self.assertEqual(
+            decode_settings(pack(words)), {"setting_dhw_restart_difference": 5, "setting_disinfection_interval": 0}
+        )
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ from custom_components.tuya_heat_pump.const import (
 )
 from custom_components.tuya_heat_pump.protocol import TuyaAuthError
 
-from .packets import DP101, DP101_WORDS, DP140, DP140_WORDS, QUERY_DPS, pack
+from .packets import DP101, DP101_WORDS, DP118, DP118_WORDS, DP140, DP140_WORDS, QUERY_DPS, pack
 
 DEVICE_ID = "bf0000000000000000test"
 KEY = "0123456789abcdef"
@@ -201,6 +201,32 @@ async def test_counters_of_version_0_1_are_kept(hass: HomeAssistant, client_clas
     await hass.async_block_till_done()
     assert float(hass.states.get("sensor.heat_pump_electric_energy").state) == 12.5
     assert hass.states.get("sensor.heat_pump_compressor_starts").state == "0"
+
+
+async def test_settings_are_shown_and_kept_over_a_restart(hass: HomeAssistant, client_class) -> None:
+    entry = await setup_entry(hass)
+    restart = "sensor.heat_pump_restart_difference_p01"
+    assert hass.states.get(restart).state == "unknown"  # not sent yet
+    client_class.instances[0].push({"118": DP118})
+    await hass.async_block_till_done()
+    assert hass.states.get(restart).state == "3"
+    assert hass.states.get("sensor.heat_pump_hot_water_restart_difference_p02").state == "5"
+    assert hass.states.get("sensor.heat_pump_disinfection_interval_p17").state == "0"
+    assert hass.states.get("sensor.heat_pump_lower_speed_at_target_temperature_p25").state == "on"
+
+    client_class.instances[0].push({"118": "!"})  # not a packet: the last values stay
+    await hass.async_block_till_done()
+    assert hass.states.get(restart).state == "3"
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(restart).state == "3"  # the heat pump has not sent them again
+
+    changed = list(DP118_WORDS)
+    changed[0] = 5
+    client_class.instances[-1].push({"118": pack(changed)})
+    await hass.async_block_till_done()
+    assert hass.states.get(restart).state == "5"
 
 
 async def test_offline_and_unload(hass: HomeAssistant, client_class) -> None:

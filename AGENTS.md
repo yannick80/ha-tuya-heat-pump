@@ -18,7 +18,7 @@ custom_components/tuya_heat_pump/
   button.py         reconnect
   diagnostics.py    redacted dump
   protocol.py       pure: Tuya 3.4 framing, session key, probe(), persistent client
-  decode.py         pure: DP ids, raw packet layout (DP 101/140), fault labels, is_dhw_run, CorruptFilter
+  decode.py         pure: DP ids, raw packet layout (DP 101/140), settings (DP 118), fault labels, is_dhw_run, CorruptFilter
   energy.py         pure: left Riemann integration, hot water share, costs, day roll-over, COP
   cycles.py         pure: compressor starts, runtime, cycle length (min. off time, gaps)
   defrost.py        pure: defrost estimate (compressor on, fan off, flow < return / no heat)
@@ -29,7 +29,7 @@ tests/
   fake_device.py    a 3.4 device on localhost (key exchange, query, pushes, control)
   test_protocol.py  framing, HMAC, probe, client pushes/control/reconnect/heartbeat, wrong key,
                     undecodable frame, silent device, failing callback
-  test_decode.py    all values vs. the app, negatives, broken data, faults, device clock
+  test_decode.py    all values vs. the app, negatives, broken data, faults, device clock, settings
   test_energy.py    integration, gaps, midnight, COP threshold, persistence
   test_cycles.py    starts, short dips, startup while running, gaps, midnight, persistence
   test_split_defrost.py  hot water estimate, split + costs, defrost detection
@@ -46,6 +46,7 @@ blueprints/automation/tuya_heat_pump/  PV hot water boost, fault, offline, start
 - **Never write to the device in tests against real hardware** except `tools/live_check.py --write-same` (writes the cooling setpoint with its current value).
 - **No secrets or personal data in the repo:** no local keys, real device IDs, IP addresses of users, names. Test packets contain measured values only.
 - **Raw packet layout is from observation** (app status page vs. packets). A new field needs the app value it was matched with in `tests/packets.py`.
+- **Settings (DP 118) are read only.** One packet holds 20 settings, most of them for installers; the integration never writes it. The device sends it on its own (seen when the heating setpoint changes), neither a query nor `UPDATEDPS` brings it, so the last packet is stored (`settings` in the Store). A value outside the manual's range is not shown.
 - **DP 101/102/140 come only as pushes** after `UPDATEDPS`; a DP query does not include them.
 - **The client loop never ends on its own:** every error except cancellation leads to a reconnect (auth errors with the long backoff). Errors in the `on_dps` callback are logged, not raised. A session with heartbeats but no data for `STALE_TIMEOUT` is reconnected. Each such case has a fake-device test (`trouble` modes).
 - **A wrong local key = connection reset during the key exchange** (the device accepts several correct connections at once), mapped to `TuyaAuthError` / `invalid_local_key`.
