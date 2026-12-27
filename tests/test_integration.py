@@ -95,6 +95,17 @@ class FakeClient:
 
 
 @pytest.fixture
+def freezer(freezer):
+    """Frozen time starts at noon (test time zone US/Pacific).
+
+    With the real time of day, a run shortly before local midnight crossed it
+    inside a test and the "today" counters started again.
+    """
+    freezer.move_to("2026-12-04 20:00:00+00:00")
+    return freezer
+
+
+@pytest.fixture
 def client_class():
     FakeClient.instances.clear()
     FakeClient.reachable = True
