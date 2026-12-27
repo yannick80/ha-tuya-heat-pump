@@ -23,6 +23,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HeatPum
         "corrupt_packets": coordinator.corrupt.dropped,
         "dps": coordinator.dps,
         "values": coordinator.values,
+        "settings": coordinator.settings,
         "energy": coordinator.energy.to_dict(),
         "cycles": coordinator.cycles.to_dict(),
         "defrost": coordinator.defrost.to_dict(),

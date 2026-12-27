@@ -5,6 +5,10 @@ Pure module: no Home Assistant imports, Python 3.9 compatible.
 DP 101 (``status_parameter_group_1``) and DP 140 (``parameter_group_23``) are
 base64 strings of 20 signed 32-bit big-endian integers. The meaning of each
 index was matched against the status page of the Smart Life app.
+
+DP 118 (``parameter_group_1``) has the same form and holds settings. The device
+sends it on its own now and then (seen when the heating setpoint changes), never
+on request. Its order is the one of the manual's parameter list.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ DP_STATUS_2 = 102
 DP_DHW_SETPOINT = 110
 DP_HEATING_SETPOINT = 111
 DP_COOLING_SETPOINT = 112
+DP_SETTINGS_1 = 118
 DP_STATUS_23 = 140
 DP_PRODUCT_CODE = 180
 DP_FAULT_2 = 198
@@ -82,6 +87,35 @@ FIELDS = (
     Field("power_consumption", DP_STATUS_23, 4),
     Field("cop", DP_STATUS_23, 5, 10),
 )
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One setting inside DP 118, with the range the manual allows (outside: not shown)."""
+
+    key: str
+    index: int
+    low: int
+    high: int
+
+
+#: Matched with the manual's parameter list (P01 … P27, F01 … F03 in this order) by the
+#: values of a real device: P03/P05 are the hot water and heating setpoints, P20/P21/P26/P27
+#: the factory values, and the compressor restarts where P01 and P02 say.
+SETTINGS = (
+    Setting("setting_restart_difference", 0, 1, 18),  # P01, K below the target (return water)
+    Setting("setting_dhw_restart_difference", 1, 1, 18),  # P02, K below the hot water setpoint
+    Setting("setting_disinfection_interval", 6, 0, 30),  # P17, days; 0 = never
+    Setting("setting_frequency_reduction", 14, 0, 1),  # P25, lower speed once the target is reached
+)
+
+
+def decode_settings(value: Any) -> Dict[str, int]:
+    """The known settings from a raw DP 118 packet ({} if it is not one)."""
+    words = decode_words(value)
+    if words is None or len(words) != 20:
+        return {}
+    return {s.key: words[s.index] for s in SETTINGS if s.low <= words[s.index] <= s.high}
 
 
 def decode_words(value: Any) -> Optional[List[int]]:

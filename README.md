@@ -97,6 +97,7 @@ Entity IDs below are for a device named *Heat pump* (German: *Wärmepumpe* → `
 | `water_heater.heat_pump_hot_water` | °C | hot water as a native water heater (setpoint, on/off) |
 | `climate.heat_pump_heating_circuit` | °C | heating circuit as a thermostat (heat / cool / off, setpoint, performance mode as preset) |
 | `event.heat_pump_hot_water_charge` / `event.heat_pump_defrost` | | fired when a hot water charge / defrost has finished, with duration and energy |
+| `sensor.heat_pump_restart_difference_p01` / `_hot_water_restart_difference_p02` / `_disinfection_interval_p17` / `_lower_speed_at_target_temperature_p25` | K, K, d, – | diagnostics, read only: settings of the control panel (numbers as in the manual). The heat pump sends them only now and then, so they are *unknown* until the first packet arrived and are kept over restarts afterwards |
 | `sensor.heat_pump_connection`, `button.heat_pump_reconnect` | | diagnostics: connection state (connected since, last error, reconnects) and a reconnect button |
 | diagnostics | | discharge/suction gas, evaporator, heat sink, low pressure and its saturation temperature, expansion valves, compressor current, DC bus voltage, fans, utility lock (EVU) and SG Ready signal |
 

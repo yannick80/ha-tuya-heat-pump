@@ -7,7 +7,7 @@ import re
 import unittest
 from pathlib import Path
 
-from custom_components.tuya_heat_pump.decode import FIELDS, MODES, WORK_MODES
+from custom_components.tuya_heat_pump.decode import FIELDS, MODES, SETTINGS, WORK_MODES
 
 BASE = Path(__file__).resolve().parent.parent / "custom_components" / "tuya_heat_pump"
 EXTRA_SENSORS = {
@@ -42,13 +42,13 @@ class TranslationTest(unittest.TestCase):
     def test_entities_are_named(self):
         for lang in ("strings.json", "translations/de.json"):
             entity = load(lang)["entity"]
-            self.assertEqual(set(entity["sensor"]), {f.key for f in FIELDS} | EXTRA_SENSORS, lang)
+            self.assertEqual(set(entity["sensor"]), {f.key for f in FIELDS} | {s.key for s in SETTINGS} | EXTRA_SENSORS, lang)
             self.assertEqual(set(entity["select"]["work_mode"]["state"]), set(WORK_MODES))
             self.assertEqual(set(entity["select"]["performance_mode"]["state"]), set(MODES))
 
     def test_sensor_module_uses_the_same_keys(self):
         source = (BASE / "sensor.py").read_text(encoding="utf-8")
-        used = set(re.findall(r'_value\(\s*"([a-z0-9_]+)"', source))
+        used = set(re.findall(r'_(?:value|setting)\(\s*"([a-z0-9_]+)"', source))
         used |= set(re.findall(r'key="([a-z0-9_]+)"', source))
         self.assertEqual(used, set(load("strings.json")["entity"]["sensor"]))
 

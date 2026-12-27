@@ -254,6 +254,22 @@
           "disconnected": "Disconnected",
           "key_rejected": "Local key rejected"
         }
+      },
+      "setting_restart_difference": {
+        "name": "Restart difference (P01)"
+      },
+      "setting_dhw_restart_difference": {
+        "name": "Hot water restart difference (P02)"
+      },
+      "setting_disinfection_interval": {
+        "name": "Disinfection interval (P17)"
+      },
+      "setting_frequency_reduction": {
+        "name": "Lower speed at target temperature (P25)",
+        "state": {
+          "off": "Off",
+          "on": "On"
+        }
       }
     },
     "select": {
